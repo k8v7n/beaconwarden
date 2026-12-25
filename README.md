@@ -6,7 +6,8 @@ Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Al
 
 > **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
 > diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, el
-> análisis de canales, la detección de anomalías, la auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> análisis de canales, la detección de anomalías, la seguridad de contraseñas, la
+> auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -156,6 +157,29 @@ nombre, BSSID y configuración no se distingue de la original. El módulo solo o
 
 En el laboratorio, `d` toma la primera ronda del escenario como inventario y analiza la última, sin
 guardar nada.
+
+## Password Security
+
+El módulo 4 evalúa la contraseña de tu red y genera otras nuevas. Funciona sin conexión y **no prueba
+contraseñas contra ninguna red**.
+
+- **Evaluar:** longitud, tipos de carácter, palabras habituales, repeticiones, secuencias, patrones de
+  teclado y fechas. La compara con unas 97.000 contraseñas muy usadas y 2.048 palabras en español,
+  también al revés o con cifras en lugar de letras.
+- **Generar:** contraseñas de 8 a 63 caracteres o frases de 7 palabras, con el generador seguro del
+  sistema (`secrets`).
+
+La resistencia es una estimación. Supone que alguien ya capturó datos de la conexión y prueba claves sin
+conexión: unos 2,5 millones por segundo con una tarjeta gráfica potente. No reconoce nombres propios ni
+datos personales, así que puede ser optimista con ellos.
+
+Lo que escribes no se muestra salvo que lo actives, y no se guarda ni llega a los logs. Python no permite
+garantizar que se borre de la memoria. Si copias una contraseña, el historial del portapapeles de Windows
+puede conservarla.
+
+Las listas proceden de [SecLists](https://github.com/danielmiessler/SecLists) y
+[python-mnemonic](https://github.com/trezor/python-mnemonic), ambas con licencia MIT. Sus avisos están en
+`src/beaconwarden/data/TERCEROS.txt`; las listas se regeneran con `tools/update_passwords.py`.
 
 ## Diagnóstico del adaptador
 

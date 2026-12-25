@@ -5,6 +5,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
+from rich.segment import Segments
+from rich.traceback import Traceback
 from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, VerticalScroll
@@ -178,6 +180,15 @@ class BeaconWardenApp(App[None]):
         self.config = config
         self.animation_level = "full" if config.animation else "none"
         logging.getLogger("beaconwarden").setLevel(config.log_level)
+
+    def _fatal_error(self) -> None:
+        """Como el de Textual, pero sin imprimir variables: podrían contener una contraseña."""
+        self.bell()
+        traceback = Traceback(show_locals=False, width=None)
+        self._exit_renderables.append(
+            Segments(self.console.render(traceback, self.console.options))
+        )
+        self._close_messages_no_wait()
 
     def reports_folder(self) -> Path:
         custom = self.config.reports_dir

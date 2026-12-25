@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Button, DataTable, Input, OptionList, Static, Switch
+from textual.widgets import Button, DataTable, Input, OptionList, Static, Switch, TabbedContent
 
-from beaconwarden import config
+from beaconwarden import config, log
 from beaconwarden.domain.adapters import Adapter
 from beaconwarden.domain.audit import Audit
 from beaconwarden.domain.networks import Scan
@@ -30,6 +30,7 @@ from beaconwarden.tui.history import ConfirmScreen, HistoryScreen
 from beaconwarden.tui.intelligence import IntelligenceScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
+from beaconwarden.tui.passwords import PasswordsScreen
 from beaconwarden.tui.reports import ReportScreen, ReportsScreen
 from beaconwarden.tui.screens import SettingsScreen
 from beaconwarden.tui.spectrum import SpectrumScreen
@@ -582,3 +583,66 @@ def test_anomalies_exercise_never_touches_the_real_inventory(
         assert isinstance(app.screen, AnomaliesScreen) and repository.inventory() == []
 
     drive(home, repository, check, (120, 40), scan=fail)
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_passwords_are_never_stored_logged_or_shown(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    secret = "Zq7#Qwerty-1987"  # noqa: S105 - es de ejemplo.
+    log.setup("DEBUG", home / "beaconwarden.log")
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(PasswordsScreen())
+        await pilot.pause()
+        await pilot.press(
+            *("number_sign" if c == "#" else "minus" if c == "-" else c for c in secret)
+        )
+        await pilot.pause()
+        assert app.screen.query_one("#secret", Input).value == secret
+        assert "teclado" in text(app, "#assessment") and "Resistencia" in text(app, "#assessment")
+        assert secret not in app.export_screenshot() and "Qwerty" not in app.export_screenshot()
+        app.screen.query_one("#reveal", Switch).value = True
+        await pilot.pause()
+        assert "Qwerty" in app.export_screenshot()
+
+        app.screen.query_one("#passwords", TabbedContent).active = "tab-generate"
+        await pilot.pause()
+        app.screen.query_one("#make-password", Button).press()
+        await pilot.pause()
+        first = text(app, "#generated")
+        assert len(first) == 20 and not set(first) & set("Il1O0")
+        app.screen.query_one("#length", Input).value = "5"
+        app.screen.query_one("#make-password", Button).press()
+        await pilot.pause()
+        assert text(app, "#generated") == first and len(app._notifications) == 1
+        app.screen.query_one("#make-phrase", Button).press()
+        await pilot.pause()
+        phrase = text(app, "#generated")
+        assert phrase.count("-") == 6
+        app.screen.query_one("#copy", Button).press()
+        await pilot.pause()
+        assert app.clipboard == phrase
+        await pilot.press("escape")
+        await pilot.pause()
+        for file in home.iterdir():
+            data = file.read_bytes()
+            assert not any(s.encode() in data for s in (secret, first, phrase)), file
+
+    drive(home, repository, check, size)
+
+
+def test_a_crash_does_not_print_variables(
+    home: Path, repository: Repository, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        def fail(secret: str) -> None:
+            raise RuntimeError("fallo de prueba")
+
+        app.call_later(fail, "NO-DEBE-" + "VERSE")
+        await pilot.pause()
+
+    with pytest.raises(RuntimeError):
+        drive(home, repository, check, (80, 24))
+    output = "".join(capsys.readouterr())
+    assert "fallo de prueba" in output and "NO-DEBE-VERSE" not in output
