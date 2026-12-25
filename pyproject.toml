@@ -46,6 +46,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S"]
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+exclude = ["plugins/examples/"]
 platform = "win32"  # La API Wi-Fi nativa solo tiene tipos en Windows.
 
 [tool.pytest.ini_options]

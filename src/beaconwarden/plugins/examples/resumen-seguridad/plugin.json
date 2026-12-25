@@ -1,0 +1,9 @@
+{
+  "id": "resumen-seguridad",
+  "name": "Resumen de seguridad",
+  "version": "1.0.0",
+  "author": "Kevin Alfredo",
+  "description": "Cuenta las redes visibles según su seguridad.",
+  "api": 1,
+  "permissions": ["networks"]
+}

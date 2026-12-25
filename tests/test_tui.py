@@ -33,6 +33,7 @@ from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
 from beaconwarden.tui.packets import PacketsScreen
 from beaconwarden.tui.passwords import PasswordsScreen
+from beaconwarden.tui.plugins import ApproveScreen, PluginsScreen
 from beaconwarden.tui.reports import ReportScreen, ReportsScreen
 from beaconwarden.tui.screens import SettingsScreen
 from beaconwarden.tui.spectrum import SpectrumScreen
@@ -710,5 +711,60 @@ def test_packets_opens_captures_and_hides_addresses(
         (saved,) = (home / "reports").iterdir()
         content = saved.read_text(encoding="utf-8")
         assert saved.name.startswith("captura-simulada-") and "192.0.2" not in content
+
+    drive(home, repository, check, size)
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_plugins_need_approval_and_run(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(PluginsScreen())
+        await pilot.pause()
+        assert "No hay plugins" in text(app, "#plugin-detail")
+        await pilot.press("space", "x", "e")
+        await pilot.pause()
+        table = app.screen.query_one("#plugins", DataTable)
+        assert table.row_count == 2 and table.get_row_at(1)[0] == "inactivo"
+        await pilot.press("down", "p")
+        assert not app.config.plugins and "Inactivo" in text(app, "#plugin-detail")
+
+        await pilot.press("space")
+        await pilot.pause()
+        assert isinstance(app.screen, ApproveScreen)
+        await pilot.press("enter")  # El foco empieza en Cancelar.
+        await pilot.pause()
+        assert not app.config.plugins
+        await pilot.press("space")
+        await pilot.pause()
+        app.screen.query_one("#yes", Button).press()
+        await pilot.pause()
+        assert table.get_row_at(1)[0] == "activo"
+        assert list(config.load(home / "config.json").plugins) == ["resumen-seguridad"]
+
+        for key, origin in (("p", "SIMULADO"), ("x", "real")):
+            await pilot.press(key)
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            await pilot.pause()
+            assert origin in text(app, "#plugin-detail") and "redes" in text(app, "#plugin-detail")
+
+        # Guardar la configuración no debe perder lo aprobado.
+        app.push_screen(SettingsScreen())
+        await pilot.pause()
+        app.screen.query_one("#save", Button).press()
+        await pilot.pause()
+        await pilot.press("escape")
+        assert "resumen-seguridad" in app.config.plugins
+
+        with (home / "plugins/resumen-seguridad/main.py").open("a", encoding="utf-8") as file:
+            file.write("\n# cambio\n")
+        await pilot.press("x")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.pause()
+        assert table.get_row_at(1)[0] == "modificado"
+        assert "ha cambiado" in text(app, "#plugin-detail")
 
     drive(home, repository, check, size)

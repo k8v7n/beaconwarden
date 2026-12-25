@@ -62,7 +62,8 @@ class SettingsScreen(ModuleScreen):
         app = cast("BeaconWardenApp", self.app)
         try:
             new = config.Config.model_validate(
-                {
+                app.config.model_dump()
+                | {
                     "animation": self.query_one("#animation", Switch).value,
                     "log_level": self.query_one("#log-level", Select).value,
                     "reports_dir": self.query_one("#reports-dir", Input).value,
@@ -99,7 +100,8 @@ class HelpScreen(ModuleScreen):
                     "  Esc      Volver al dashboard\n"
                     "  q        Salir\n\n"
                     "[b $primary]Módulos[/]\n"
-                    "  Los marcados como «pendiente» todavía no están implementados.\n\n"
+                    "  Cada uno muestra abajo sus teclas.\n"
+                    "  Laboratory permite practicar sin adaptador.\n\n"
                     "[b $primary]Uso autorizado[/]\n"
                     "  Solo para redes propias, laboratorios o auditorías con autorización\n"
                     "  expresa. BeaconWarden no ataca redes ni captura credenciales.\n\n"

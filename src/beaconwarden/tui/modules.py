@@ -13,6 +13,7 @@ from beaconwarden.tui.intelligence import IntelligenceScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.packets import PacketsScreen
 from beaconwarden.tui.passwords import PasswordsScreen
+from beaconwarden.tui.plugins import PluginsScreen
 from beaconwarden.tui.reports import ReportsScreen
 from beaconwarden.tui.screens import AboutScreen, HelpScreen, SettingsScreen
 from beaconwarden.tui.spectrum import SpectrumScreen
@@ -37,7 +38,7 @@ MODULES = (
     Module("Security Reports", _("Informes de auditoría"), ReportsScreen),
     Module("Laboratory", _("Escenarios simulados para aprender"), LaboratoryScreen),
     Module("Configuration", _("Preferencias de BeaconWarden"), SettingsScreen),
-    Module("Plugin Manager", _("Extensiones")),
+    Module("Plugin Manager", _("Extensiones aprobadas por ti"), PluginsScreen),
     Module("Help & Documentation", _("Teclas y uso autorizado"), HelpScreen),
     Module("About Kevin Alfredo", _("Autor, versión y licencia"), AboutScreen),
 )

@@ -7,7 +7,7 @@ Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Al
 > **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
 > diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, el
 > análisis de canales, la detección de anomalías, la seguridad de contraseñas, el
-> análisis de capturas, la auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> análisis de capturas, los plugins, la auditoría de seguridad y sus informes. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -201,6 +201,21 @@ hasta que actives «Direcciones», y «Guardar resumen» nunca las incluye; sí 
 analizan los primeros 200.000 paquetes. No se admiten archivos comprimidos ni se comprueban las sumas de
 verificación. Los umbrales de los indicios son orientativos.
 
+## Plugin Manager
+
+El módulo 12 amplía BeaconWarden con extensiones que tú apruebas. Pulsa `e` para añadir dos ejemplos, la
+barra espaciadora para activar o desactivar, `x` para ejecutar con las redes visibles y `p` con datos
+simulados. Los plugins están en la subcarpeta `plugins` de tus datos.
+
+- **Empiezan desactivados.** Antes de activar uno ves qué datos recibirá. Si sus archivos cambian, hay que
+  aprobarlo otra vez.
+- **Se ejecutan en un proceso aparte,** con 15 segundos como máximo, y se bloquean acciones como usar la
+  red, abrir programas o escribir archivos.
+- **No es un aislamiento completo:** un plugin malicioso podría saltarse esos bloqueos. Activa solo los de
+  autores en quienes confíes.
+
+Para crear uno, consulta [docs/PLUGINS.md](docs/PLUGINS.md).
+
 ## Diagnóstico del adaptador
 
 El módulo 8 muestra modelo, fabricante, MAC, controlador, bandas y estándares de cada tarjeta Wi-Fi,
@@ -228,10 +243,11 @@ carpeta. Nada se envía a Internet. Para borrar los datos, elimina esa carpeta.
 
 | Archivo | Contenido |
 |---|---|
-| `config.json` | Preferencias |
+| `config.json` | Preferencias y huellas de los plugins aprobados |
+| `plugins\` | Plugins, uno por carpeta |
 | `beaconwarden.db` | Historial e inventario autorizado (SQLite) |
 | `exports\` | Inventarios exportados en CSV |
-| `reports\` | Informes en HTML y JSON |
+| `reports\` | Informes en HTML y JSON, y resúmenes de capturas |
 | `beaconwarden.log` | Logs en JSON, uno por línea; máximo 4 archivos de 1 MB |
 
 ## Comprobaciones

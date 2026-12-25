@@ -18,6 +18,7 @@ class Config(BaseModel):
 
     animation: bool = True
     log_level: LogLevel = "INFO"
+    plugins: dict[str, str] = {}  # Huella aprobada de cada plugin activo.
     reports_dir: str = ""  # Vacío: carpeta «reports» junto al resto de datos.
 
     @field_validator("reports_dir")

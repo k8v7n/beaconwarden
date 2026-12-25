@@ -1,0 +1,9 @@
+{
+  "id": "nombres-de-fabrica",
+  "name": "Nombres de fábrica",
+  "version": "1.0.0",
+  "author": "Kevin Alfredo",
+  "description": "Señala redes cuyo nombre parece el que traía el router y revela su marca u operador.",
+  "api": 1,
+  "permissions": ["networks", "identifiers"]
+}

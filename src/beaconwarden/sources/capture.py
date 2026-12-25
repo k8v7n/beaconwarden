@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import BinaryIO
 
+from beaconwarden.domain.models import printable
 from beaconwarden.errors import SourceError
 from beaconwarden.i18n import _
 
@@ -176,5 +177,4 @@ def _options(data: bytes, order: str) -> dict[int, bytes]:
 
 def _text(value: bytes) -> str:
     """Lo escribe quien creó el archivo: se escapa lo no imprimible y se limita."""
-    text = value.decode("utf-8", errors="backslashreplace")
-    return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in text)[:120]
+    return printable(value.decode("utf-8", errors="backslashreplace"))[:120]

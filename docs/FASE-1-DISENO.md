@@ -125,10 +125,9 @@ beaconwarden/
 │   ├── sources/           base, windows, linux, lab
 │   ├── services/          scan, audit, report, pcap
 │   ├── storage/           repository, migraciones SQL
-│   ├── plugins/           manifiesto, registro, ejecución
+│   ├── plugins/           manifiesto, registro, ejecución y ejemplos
 │   ├── tui/               app, tema y una pantalla por módulo
 │   └── data/              OUI, escenarios, plantillas, idiomas
-├── plugins_ejemplo/
 ├── tests/                 unit, integration, fixtures
 ├── docs/
 └── .github/
@@ -226,6 +225,7 @@ Se combinan varios indicadores: seguridad distinta, fabricante distinto, capacid
 Python **no puede aislar de verdad** un plugin: uno malicioso tendría los permisos de tu usuario. Propuesta honesta para v1:
 
 - Plugins desactivados por defecto y ejecutados en un proceso aparte.
+- Ese proceso bloquea la red, otros programas y los archivos ajenos (añadido en la fase 4.11). Es una barrera, no un aislamiento.
 - Reciben solo los datos que declaran en su manifiesto.
 - Se aprueban uno a uno, con huella del contenido: si el archivo cambia, hay que aprobarlo de nuevo.
 - La interfaz avisa de que solo deben instalarse plugins de confianza.

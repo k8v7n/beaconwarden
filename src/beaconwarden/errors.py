@@ -17,3 +17,7 @@ class StorageError(BeaconWardenError):
 
 class SourceError(BeaconWardenError):
     """El sistema no permite consultar el hardware Wi-Fi."""
+
+
+class PluginError(BeaconWardenError):
+    """Un plugin no es válido o ha fallado."""

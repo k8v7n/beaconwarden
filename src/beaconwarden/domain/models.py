@@ -37,5 +37,9 @@ class Observation:
 
 def ssid_text(ssid: bytes) -> str:
     """SSID legible. Lo controla un tercero: los caracteres no imprimibles se escapan."""
-    text = ssid.decode("utf-8", errors="backslashreplace")
+    return printable(ssid.decode("utf-8", errors="backslashreplace"))
+
+
+def printable(text: str) -> str:
+    """Escapa los caracteres de control de un texto ajeno."""
     return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in text)
