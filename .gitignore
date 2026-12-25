@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Secretos
+.env
+
+# Datos reales de auditorías: nunca se publican
+*.db
+*.sqlite3
+*.pcap
+*.pcapng
+*.cap
+/reports/

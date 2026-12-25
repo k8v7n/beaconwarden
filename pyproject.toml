@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "beaconwarden"
+dynamic = ["version"]
+description = "Suite de auditoría pasiva y análisis de seguridad Wi-Fi"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Kevin Alfredo" }]
+dependencies = [
+    "jinja2>=3.1,<4",
+    "pydantic>=2.14,<3",
+    "rich>=15,<16",
+    "textual>=8.2,<9",
+    "typer>=0.29,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=2.5,<3",
+    "pytest>=9.2,<10",
+    "ruff>=0.17.8,<0.18",
+]
+
+[tool.hatch.version]
+path = "src/beaconwarden/__init__.py"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
