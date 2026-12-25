@@ -24,9 +24,21 @@ Screen { background: $background; }
 .-narrow #menu { width: 100%; }
 
 /* Fondo oscuro en la selección para que el ámbar de «pendiente» se lea. */
-#menu > .option-list--option-highlighted, #menu:focus > .option-list--option-highlighted {
+OptionList > .option-list--option-highlighted, OptionList:focus > .option-list--option-highlighted {
     background: #17395c;
     color: $foreground;
 }
 Switch > .switch--slider { color: $text-muted; background: $panel; }
 Switch.-on > .switch--slider { color: $success; }
+
+.split { height: 1fr; }
+#scenarios { width: 32; height: 1fr; border: round $secondary; background: $background; }
+#scenario { width: 1fr; height: 1fr; border: round $secondary; padding: 0 1; }
+#networks { height: auto; margin: 1 0; background: $background; }
+#question { margin-top: 1; text-style: bold; }
+#answers { height: auto; border: round $secondary; background: $background; }
+#scenarios:focus, #scenario:focus, #answers:focus, #status:focus .card { border: round $primary; }
+#feedback { margin-top: 1; }
+.-narrow .split { layout: vertical; }
+.-narrow #scenarios { width: 100%; height: auto; max-height: 40%; }
+.-narrow #scenario { width: 100%; }

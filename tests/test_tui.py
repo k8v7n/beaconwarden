@@ -5,11 +5,13 @@ from typing import Any
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import OptionList, Static, Switch
+from textual.widgets import Button, DataTable, OptionList, Static, Switch
 
 from beaconwarden import config
+from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
 from beaconwarden.tui.app import BeaconWardenApp, Dashboard
+from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
 from beaconwarden.tui.screens import SettingsScreen
 from tests.test_repository import SCANS
@@ -78,5 +80,59 @@ def test_settings_are_saved_and_applied(home: Path, repository: Repository) -> N
         await pilot.pause()
         assert app.config.animation and app.animation_level == "full"
         assert config.load(home / "config.json").animation
+
+    drive(home, repository, check, (120, 40))
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_laboratory_exercises_and_saving(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(LaboratoryScreen())
+        await pilot.pause()
+        scenarios = app.screen.query_one("#scenarios", OptionList)
+        answers = app.screen.query_one("#answers", OptionList)
+        for index, scenario in enumerate(SCENARIOS):
+            scenarios.highlighted = index
+            await pilot.pause()
+            table = app.screen.query_one("#networks", DataTable)
+            assert table.row_count == sum(map(len, scenario.rounds))
+            assert text(app, "#feedback") == ""
+            answers.focus()
+            for answer in range(len(scenario.answers)):
+                answers.highlighted = answer
+                await pilot.press("enter")
+                await pilot.pause()
+                assert ("✔" in text(app, "#feedback")) == (answer == scenario.correct)
+
+        # En una terminal pequeña, la respuesta se desplaza hasta quedar a la vista.
+        detail = app.screen.query_one("#scenario")
+        assert detail.region.contains_point(app.screen.query_one("#feedback").region.offset)
+
+        cells = [str(cell) for row in table.rows for cell in table.get_row(row)]
+        assert r"LAB-[red]\x1b[31m\xff" in cells and "?" in cells
+
+        scenarios.highlighted = 4
+        await pilot.pause()
+        app.screen.query_one("#run", Button).press()
+        await pilot.pause()
+        await pilot.press("escape")
+        await pilot.pause()
+        activity = text(app, "#activity")
+        assert "SIMULADO" in activity and "3" in activity
+        assert repository._db.execute("SELECT count(*) FROM scans").fetchone() == (2,)
+
+    drive(home, repository, check, size)
+
+
+def test_laboratory_reports_storage_failure(home: Path, repository: Repository) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(LaboratoryScreen())
+        await pilot.pause()
+        repository.close()
+        app.screen.query_one("#run", Button).press()
+        await pilot.pause()
+        assert [n.severity for n in app._notifications] == ["error"]
 
     drive(home, repository, check, (120, 40))

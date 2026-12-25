@@ -66,7 +66,7 @@ class Dashboard(Screen[None]):
             menu = OptionList(*map(_menu_option, range(len(MODULES))), id="menu")
             menu.border_title = _("MÓDULOS")
             yield menu
-            with VerticalScroll(id="status", can_focus=False):
+            with VerticalScroll(id="status"):
                 for panel_id, title in (
                     ("system", _("SISTEMA")),
                     ("components", _("COMPONENTES")),

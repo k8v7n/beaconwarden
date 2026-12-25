@@ -4,9 +4,8 @@
 
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
-> **Estado: en desarrollo.** El núcleo funciona: dashboard, configuración, logs y base de datos.
-> Los módulos de análisis Wi-Fi todavía no están implementados y el menú los marca como
-> «pendiente». El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> **Estado: en desarrollo.** Funcionan el dashboard, la configuración y el laboratorio.
+> BeaconWarden todavía no escanea redes reales: el menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -26,6 +25,17 @@ py -3.13 -m venv .venv
 ```
 
 En el dashboard: flechas para moverse, Intro para abrir un módulo, Esc para volver y `q` para salir.
+
+## Laboratorio
+
+Siete escenarios con redes ficticias para aprender sin tocar redes reales: configuración correcta,
+cifrado obsoleto, WPS y PMF, canales saturados, posible Evil Twin, red oculta y 6 GHz, y datos
+hostiles. Cada uno plantea un ejercicio y, al acertar, explica la respuesta y los hallazgos que
+debería producir una auditoría.
+
+«Guardar como análisis simulado» añade el escenario al historial, siempre marcado como `SIMULADO`.
+No se emite nada por radio. Las redes están en `src/beaconwarden/sources/scenarios.py` y se
+codifican con el formato real de las tramas 802.11, así que servirán para probar los demás módulos.
 
 ## Datos locales
 

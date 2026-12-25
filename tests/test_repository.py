@@ -1,8 +1,10 @@
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from beaconwarden.domain.models import Observation
 from beaconwarden.errors import StorageError
 from beaconwarden.storage import repository as module
 from beaconwarden.storage.repository import MIGRATIONS, Repository, Summary
@@ -76,3 +78,18 @@ def test_newer_and_corrupt_databases_are_rejected_untouched(home: Path) -> None:
         with pytest.raises(StorageError):
             Repository(path)
         assert path.read_bytes() == before
+
+
+def test_save_scan_is_all_or_nothing(repository: Repository) -> None:
+    good = Observation("aa", b"\xff\x00", 2412, -40, 17, b"\x00\x02\xff\x00")
+    repository.save_scan("lab", "ficticio", True, [good])
+    row = repository._db.execute(
+        "SELECT bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies FROM observations"
+    ).fetchone()
+    assert Observation(*row) == good
+    assert repository.summary().simulated
+
+    bad = replace(good, frequency_mhz="texto")  # type: ignore[arg-type]
+    with pytest.raises(StorageError):
+        repository.save_scan("lab", "ficticio", True, [good, bad])
+    assert repository._db.execute("SELECT count(*) FROM scans").fetchone() == (1,)

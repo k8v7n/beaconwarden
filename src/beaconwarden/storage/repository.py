@@ -1,10 +1,12 @@
 """Repositorio SQLite: abre la base, la migra y responde a las consultas de la aplicación."""
 
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
+from beaconwarden.domain.models import Observation
 from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
 
@@ -57,6 +59,37 @@ class Repository:
 
     def _version(self) -> int:
         return int(self._db.execute("PRAGMA user_version").fetchone()[0])
+
+    def save_scan(
+        self, source: str, adapter: str, simulated: bool, observations: Iterable[Observation]
+    ) -> None:
+        """Guarda un análisis completo o, si algo falla, nada."""
+        try:
+            with self._db:
+                scan_id = self._db.execute(
+                    "INSERT INTO scans (source, adapter, simulated, started_at)"
+                    " VALUES (?, ?, ?, ?)",
+                    (source, adapter, int(simulated), datetime.now(UTC).isoformat()),
+                ).lastrowid
+                self._db.executemany(
+                    "INSERT INTO observations"
+                    " (scan_id, bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        (
+                            scan_id,
+                            o.bssid,
+                            o.ssid,
+                            o.frequency_mhz,
+                            o.rssi_dbm,
+                            o.capabilities,
+                            o.ies,
+                        )
+                        for o in observations
+                    ),
+                )
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede guardar el análisis.")) from error
 
     def summary(self) -> Summary:
         try:
