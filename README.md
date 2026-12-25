@@ -5,8 +5,8 @@
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
 > **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
-> diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, la auditoría
-> de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, el
+> análisis de canales, la auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -115,6 +115,22 @@ laboratorio, que salen marcadas como SIMULADO.
 - Los archivos van a la carpeta `reports`, o a la que elijas en Configuration, y nunca se sobrescriben.
 - El HTML es un solo archivo, sin JavaScript ni recursos externos. Para obtener un PDF, imprímelo
   desde el navegador.
+
+## Radio Frequency Analysis
+
+El módulo 5 muestra cuántas redes ocupan cada canal y cuál conviene usar. **Cuenta las redes Wi-Fi
+visibles; no mide interferencias físicas**, como las de Bluetooth o un microondas. Pulsa `s` para
+escanear y marca tus redes con la barra espaciadora, para que no cuenten como ocupación.
+
+- **Canales:** redes que emiten en cada canal y las que lo solapan, según el ancho que anuncian.
+- **Recomendación:** opciones de menos a más ocupadas. Cuentan primero las redes con señal de −82 dBm
+  o más, después el total y por último la señal más intensa. A igualdad, se evitan los canales que
+  comparten banda con radares. También valora la cobertura de tus redes en el punto donde estás.
+- **Evolución:** los últimos 20 análisis guardados en Wireless Discovery.
+
+En 2,4 GHz se proponen los canales 1, 6 y 11; en 5 y 6 GHz, bloques de 80 MHz de uso común en Europa.
+Comprueba qué permite tu país. No hay recomendación con menos de 3 redes visibles o ninguna en esa
+banda, porque un canal vacío no se distingue de una banda que el adaptador no ve.
 
 ## Diagnóstico del adaptador
 

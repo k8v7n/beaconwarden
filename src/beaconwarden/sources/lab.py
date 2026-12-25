@@ -29,6 +29,7 @@ class LabAp:
     pmf: Pmf = "no"
     wps: bool = False
     hidden: bool = False
+    width: int = 20  # MHz: 20, 40 u 80.
     damaged: bool = False  # Trama cortada: el último elemento queda incompleto.
 
     def observe(self) -> Observation:
@@ -36,6 +37,7 @@ class LabAp:
         ies = _ie(0, ssid) + _ie(1, bytes.fromhex("82848b960c121824"))
         if self.band == "2,4 GHz":
             ies += _ie(3, bytes([self.channel]))
+        ies += self._operation()
         if self.wps:
             # Versión 1.0 y estado «configurado».
             ies += _ie(221, _MICROSOFT_OUI + bytes.fromhex("04104a0001101044000102"))
@@ -57,6 +59,23 @@ class LabAp:
             capabilities=0x0001 if self.security == "Abierta" else 0x0011,
             ies=ies[:-6] if self.damaged else ies,
         )
+
+    def _operation(self) -> bytes:
+        """Elementos que anuncian el ancho. Los bloques empiezan en el canal 1, 36 o 149."""
+        if self.width == 20:
+            return b""
+        size = self.width // 5
+        start = {"2,4 GHz": self.channel, "5 GHz": 149 if self.channel >= 149 else 36}.get(
+            self.band, 1
+        )
+        first = start + (self.channel - start) // size * size
+        center = first + size // 2 - 2
+        if self.band == "6 GHz":
+            info = bytes([self.channel, self.width // 40, center, 0, 0])
+            return _ie(255, bytes([36]) + (1 << 17).to_bytes(3, "little") + bytes(3) + info)
+        above = (self.channel - first) % 8 == 0
+        ies = _ie(61, bytes([self.channel, 5 if above else 7]) + bytes(20))
+        return ies + _ie(192, bytes([1, center, 0, 0, 0])) if self.width == 80 else ies
 
 
 def _ie(number: int, data: bytes) -> bytes:

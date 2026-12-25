@@ -1,24 +1,22 @@
 """Security Audit: elegir redes, confirmar la autorización y ver los resultados."""
 
-import logging
 from typing import TYPE_CHECKING, cast
 
 from rich.text import Text
-from textual import on, work
+from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.content import Content
 from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Footer, Input, Label, Static, Switch
-from textual.worker import get_current_worker
 
 from beaconwarden.domain.audit import Audit, Finding, Result, evaluate
 from beaconwarden.domain.models import CERTAINTY, SEVERITY
 from beaconwarden.domain.networks import Network, Scan
-from beaconwarden.errors import BeaconWardenError, StorageError
+from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
-from beaconwarden.tui.discovery import read_networks
 from beaconwarden.tui.history import HistoryScreen, notify_error
+from beaconwarden.tui.live import LiveScreen, read_networks
 from beaconwarden.tui.reports import ReportScreen
 from beaconwarden.tui.screens import ModuleScreen
 
@@ -34,7 +32,7 @@ COLORS = {
 }
 
 
-class AuditScreen(ModuleScreen):
+class AuditScreen(LiveScreen):
     BINDINGS = [
         ("space", "choose", _("Elegir")),
         ("a", "audit", _("Auditar")),
@@ -47,7 +45,6 @@ class AuditScreen(ModuleScreen):
         self._scan: Scan | None = None
         self._networks: list[Network] = []
         self._chosen: set[str] = set()
-        self._busy = False
 
     def compose(self) -> ComposeResult:
         yield Static(id="audit-status", markup=False)
@@ -59,33 +56,7 @@ class AuditScreen(ModuleScreen):
         self.query_one(DataTable).add_columns("  ", "SSID", "dBm", _("Seguridad"), "BSSID")
         self.action_scan(False)
 
-    def action_scan(self, active: bool) -> None:
-        if self._busy:
-            return
-        self._busy = True
-        self._status(_("Buscando redes…") if active else _("Leyendo las redes conocidas…"))
-        self._read(active)
-
-    @work(thread=True)
-    def _read(self, active: bool) -> None:
-        worker = get_current_worker()
-        try:
-            scan = cast("BeaconWardenApp", self.app).scan(active)
-        except BeaconWardenError as error:
-            logging.getLogger(__name__).exception("No se pudieron leer las redes")
-            if not worker.is_cancelled:
-                self.app.call_from_thread(self._failed, error)
-            return
-        networks = sorted(read_networks(scan), key=lambda n: -n.rssi)
-        if not worker.is_cancelled:
-            self.app.call_from_thread(self._received, scan, networks)
-
-    def _failed(self, error: BeaconWardenError) -> None:
-        self._busy = False
-        self._status(f"{error} {error.hint}".strip())
-
     def _received(self, scan: Scan, networks: list[Network]) -> None:
-        self._busy = False
         self._scan, self._networks = scan, networks
         self._chosen &= {n.bssid for n in networks}
         self._refresh()

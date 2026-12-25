@@ -1,32 +1,28 @@
 """Wireless Discovery: redes cercanas, filtros, cambios e historial."""
 
-import logging
 from typing import TYPE_CHECKING, cast
 
 from rich.text import Text
-from textual import on, work
+from textual import on
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.content import Content
 from textual.widgets import DataTable, Footer, Input, Static, TabbedContent, TabPane
-from textual.worker import get_current_worker
 
-from beaconwarden.domain.networks import Network, Scan, changes, filter_networks, parse
+from beaconwarden.domain.networks import Network, Scan, changes, filter_networks
 from beaconwarden.errors import BeaconWardenError, StorageError
 from beaconwarden.export import networks_csv
 from beaconwarden.i18n import _
-from beaconwarden.sources.oui import vendor
 from beaconwarden.tui.history import HistoryScreen, notify_error
-from beaconwarden.tui.screens import ModuleScreen
+from beaconwarden.tui.live import LiveScreen, read_networks
 
 if TYPE_CHECKING:
     from beaconwarden.tui.app import BeaconWardenApp
 
-logger = logging.getLogger(__name__)
 OBSERVE_SECONDS = 15
 
 
-class DiscoveryScreen(ModuleScreen):
+class DiscoveryScreen(LiveScreen):
     BINDINGS = [
         ("s", "scan(True)", _("Escanear")),
         ("o", "observe", _("Observar")),
@@ -42,7 +38,6 @@ class DiscoveryScreen(ModuleScreen):
         self._networks: list[Network] = []
         self._visible: list[Network] = []
         self._stored = False
-        self._busy = False
         self._log: list[str] = []
 
     def compose(self) -> ComposeResult:
@@ -72,34 +67,11 @@ class DiscoveryScreen(ModuleScreen):
     def _observe(self) -> None:
         self.action_scan(True)
 
-    def action_scan(self, active: bool) -> None:
-        if self._busy:
-            return
-        self._busy = True
-        self._status(_("Buscando redes…") if active else _("Leyendo las redes conocidas…"))
-        self._read(active)
-
-    @work(thread=True)
-    def _read(self, active: bool) -> None:
-        worker = get_current_worker()
-        try:
-            scan = cast("BeaconWardenApp", self.app).scan(active)
-        except BeaconWardenError as error:
-            logger.exception("No se pudieron leer las redes")
-            if not worker.is_cancelled:
-                self.app.call_from_thread(self._failed, error)
-            return
-        networks = read_networks(scan)
-        if not worker.is_cancelled:
-            self.app.call_from_thread(self._received, scan, networks)
-
     def _failed(self, error: BeaconWardenError) -> None:
-        self._busy = False
         self._set_observing(False)
-        self._status(f"{error} {error.hint}".strip())
+        super()._failed(error)
 
     def _received(self, scan: Scan, networks: list[Network]) -> None:
-        self._busy = False
         # Solo se comparan lecturas en directo consecutivas, no con un análisis del historial.
         if self._scan and not self._stored:
             time = scan.at.astimezone().strftime("%H:%M:%S")
@@ -258,10 +230,6 @@ class DiscoveryScreen(ModuleScreen):
             self._status(self._summary())
 
 
-def read_networks(scan: Scan) -> list[Network]:
-    return [parse(o, vendor(o.bssid)) for o in scan.observations]
-
-
 def _bars(rssi: int) -> str:
     return "▂▄▆█"[: sum(rssi >= limit for limit in (-85, -75, -65, -55))]
 
@@ -285,6 +253,7 @@ def network_detail(n: Network) -> Content:
         (_("Fabricante"), n.vendor),
         (_("Señal"), f"{n.rssi} dBm {_bars(n.rssi)}"),
         (_("Canal"), f"{n.channel} · {n.observation.frequency_mhz} MHz · {n.band}"),
+        (_("Ancho de canal"), "?" if n.width is None else f"{n.width} MHz"),
         (_("Seguridad"), n.security),
         (_("Cifrado"), ", ".join(n.ciphers) or not_announced),
         ("PMF (802.11w)", n.pmf or "?"),

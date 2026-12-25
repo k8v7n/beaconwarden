@@ -64,6 +64,10 @@ HistoryScreen, ConfirmScreen, AuthorizationScreen, ReportScreen { align: center 
 .buttons { height: 3; margin-top: 1; }
 .buttons Button { margin-right: 2; }
 
+#heard { height: 35%; background: $background; }
+#spectrum { height: 1fr; }
+#spectrum TabPane { padding: 0 1; }
+
 #saved-items { height: 45%; margin-top: 1; background: $background; }
 #comparison-box { height: 1fr; border: round $secondary; padding: 0 1; }
 #comparison-box:focus { border: round $primary; }

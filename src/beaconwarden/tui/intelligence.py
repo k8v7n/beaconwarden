@@ -19,8 +19,9 @@ from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
 from beaconwarden.sources.oui import vendor
 from beaconwarden.tui.audit import COLORS, evaluate_audit, finding_lines
-from beaconwarden.tui.discovery import network_detail, read_networks
+from beaconwarden.tui.discovery import network_detail
 from beaconwarden.tui.history import notify_error
+from beaconwarden.tui.live import read_networks
 from beaconwarden.tui.screens import ModuleScreen
 
 if TYPE_CHECKING:

@@ -12,6 +12,7 @@ from beaconwarden.tui.intelligence import IntelligenceScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.reports import ReportsScreen
 from beaconwarden.tui.screens import AboutScreen, HelpScreen, SettingsScreen
+from beaconwarden.tui.spectrum import SpectrumScreen
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,7 @@ MODULES = (
     Module("Network Intelligence", _("Comparación e historial de redes"), IntelligenceScreen),
     Module("Security Audit", _("Auditoría de seguridad y puntuación"), AuditScreen),
     Module("Password Security", _("Evaluación y generación de contraseñas")),
-    Module("Radio Frequency Analysis", _("Ocupación de canales y cobertura")),
+    Module("Radio Frequency Analysis", _("Ocupación de canales y cobertura"), SpectrumScreen),
     Module("Network Anomaly Detection", _("Cambios y redes sospechosas")),
     Module("Packet Analysis", _("Análisis de capturas PCAP")),
     Module("Device & Adapter Information", _("Diagnóstico del adaptador Wi-Fi"), AdaptersScreen),

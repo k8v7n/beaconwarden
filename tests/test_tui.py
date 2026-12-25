@@ -31,6 +31,7 @@ from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
 from beaconwarden.tui.reports import ReportScreen, ReportsScreen
 from beaconwarden.tui.screens import SettingsScreen
+from beaconwarden.tui.spectrum import SpectrumScreen
 from tests.test_adapters import ADAPTER
 from tests.test_repository import SCANS
 
@@ -455,3 +456,57 @@ def test_intelligence_without_history_or_database(home: Path, repository: Reposi
         assert [n.severity for n in app._notifications] == ["error"]
 
     drive(home, repository, check, (80, 24))
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_spectrum_recommends_and_leaves_out_own_networks(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        async def open_screen() -> None:
+            app.push_screen(SpectrumScreen())
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+
+        await open_screen()
+        assert "no mide interferencias" in text(app, "#channels").lower()
+        assert "Canal más usado: 6, con 3 redes" in text(app, "#channels")
+        advice = text(app, "#advice")
+        assert "Menos ocupado: 11" in advice and "Marca tus redes" in advice
+        assert "Menos ocupado: 52-64" in advice and "radares" in advice
+        assert "Sin datos suficientes" in advice  # 6 GHz.
+        assert "Guarda análisis" in text(app, "#trend")
+
+        # La única red de 5 GHz es propia: sin contarla, su canal queda libre.
+        table = app.screen.query_one("#heard", DataTable)
+        rows = [str(table.get_row_at(i)[1]) for i in range(table.row_count)]
+        table.move_cursor(row=rows.index("LAB-Piso-6"))
+        await pilot.press("space")
+        await pilot.pause()
+        advice = text(app, "#advice")
+        assert "Tu canal ya está" in advice and "Marca tus redes" not in advice
+        assert "-59 dBm, buena" in advice
+
+        repository.save_scan(lab_scan(3, 0))
+        repository.save_scan(replace(lab_scan(3, 0), simulated=False))
+        await open_screen()
+        trend = text(app, "#trend")
+        assert trend.count("→") == 6 and "5 → 11" in trend
+
+    drive(home, repository, check, size, scan=lambda active: lab_scan(3, 0))
+
+
+def test_spectrum_explains_errors(home: Path, repository: Repository) -> None:
+    def fail(active: bool) -> Scan:
+        raise SourceError("Sin permiso.", "Activa la ubicación.")
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(SpectrumScreen())
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.press("space")
+        assert "Activa la ubicación" in text(app, "#scan-status")
+
+    drive(home, repository, check, (80, 24), scan=fail)

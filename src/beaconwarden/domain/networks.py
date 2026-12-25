@@ -65,6 +65,8 @@ class Network:
     country: str | None
     ad_hoc: bool
     incomplete: bool
+    width: int | None  # Ancho de canal en MHz.
+    spans: tuple[tuple[int, int], ...]  # Límites en MHz; dos tramos en 80+80.
 
     @property
     def bssid(self) -> str:
@@ -92,6 +94,7 @@ def parse(observation: Observation, vendor: str = "") -> Network:
     wpa = _MICROSOFT_OUI + b"\x01" in vendor_types
     wps = _MICROSOFT_OUI + b"\x04" in vendor_types
     band, channel = channel_of(observation.frequency_mhz)
+    blocks = _blocks(observation.ies, elements, band, observation.frequency_mhz)
     load = elements.get(11, b"")
     country = elements.get(7, b"")[:2]
     hidden = not observation.ssid.strip(b"\x00")
@@ -113,6 +116,13 @@ def parse(observation: Observation, vendor: str = "") -> Network:
         country=country.decode() if country.isalpha() and country.isascii() else None,
         ad_hoc=bool(observation.capabilities & 0x02),
         incomplete=incomplete,
+        width=None if incomplete else sum(width for _center, width in blocks),
+        # En 2,4 GHz un canal de «20 MHz» ocupa 22: por eso 1 y 5 aún se tocan.
+        spans=tuple(
+            (center - half, center + half)
+            for center, width in blocks
+            for half in (11 if band == "2,4 GHz" and width == 20 else width // 2,)
+        ),
     )
 
 
@@ -124,6 +134,57 @@ def channel_of(frequency: int) -> tuple[Band, int]:
     if frequency < 5925:
         return "5 GHz", (frequency - 5000) // 5
     return "6 GHz", (frequency - 5950) // 5
+
+
+def _blocks(
+    ies: bytes, elements: dict[int, bytes], band: Band, frequency: int
+) -> tuple[tuple[int, int], ...]:
+    """Centro y ancho en MHz de lo que ocupa la red. Si no lo anuncia bien, 20 MHz."""
+    base = 5950 if band == "6 GHz" else 5000
+
+    def wide(first: int, second: int) -> tuple[tuple[int, int], ...]:
+        """160 MHz contiguos u 80+80, según la distancia entre los dos centros."""
+        if second and abs(second - first) == 8:
+            return ((base + 5 * second, 160),)
+        if second and abs(second - first) > 16:
+            return ((base + 5 * first, 80), (base + 5 * second, 80))
+        return ((base + 5 * first, 80),)
+
+    blocks: tuple[tuple[int, int], ...] = ()
+    ht, vht = elements.get(61, b""), elements.get(192, b"")
+    he, eht = _extension(ies, 36), _extension(ies, 106)
+    if (
+        band != "6 GHz"
+        and len(ht) >= 2
+        and ht[1] & 4
+        and (offset := {1: 10, 3: -10}.get(ht[1] & 3))
+    ):
+        blocks = ((frequency + offset, 40),)
+    if band == "5 GHz" and len(vht) >= 3 and vht[0]:
+        if vht[0] == 2:
+            blocks = ((5000 + 5 * vht[1], 160),)
+        elif vht[0] in (1, 3):
+            blocks = wide(vht[1], vht[2])
+    if band == "6 GHz" and len(he) >= 6:
+        flags = int.from_bytes(he[:3], "little")
+        # Antes de los datos de 6 GHz pueden ir los de VHT (3 bytes) y los de varios BSSID (1).
+        info = he[6 + (3 if flags & 1 << 14 else 0) + (1 if flags & 1 << 15 else 0) :]
+        if flags & 1 << 17 and len(info) >= 4 and (code := info[1] & 3):
+            blocks = wide(info[2], info[3]) if code == 3 else ((base + 5 * info[2], 40 * code),)
+    if band != "2,4 GHz" and len(eht) >= 8 and eht[0] & 1:
+        code, first, second = eht[5] & 7, eht[6], eht[7]
+        if code in (1, 2):
+            blocks = ((base + 5 * first, 40 * code),)
+        elif code in (3, 4):
+            blocks = ((base + 5 * second, 160 if code == 3 else 320),)
+    # El canal principal debe caer dentro; si no, el anuncio es erróneo o malicioso.
+    if any(abs(center - frequency) <= width // 2 - 10 for center, width in blocks):
+        return blocks
+    return ((frequency, 20),)
+
+
+def _extension(ies: bytes, number: int) -> bytes:
+    return next((d[1:] for n, d in _walk(ies) if n == 255 and d and d[0] == number), b"")
 
 
 def _walk(ies: bytes) -> Iterator[tuple[int, bytes | None]]:
