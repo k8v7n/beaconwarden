@@ -274,6 +274,8 @@ def _files(folder: Path) -> dict[str, bytes]:
             raise PluginError(_("Contiene enlaces a otras carpetas."))
         if path.is_dir():
             continue
+        if not path.is_file():  # En Linux, leer una tubería esperaría para siempre.
+            raise PluginError(_("Contiene un archivo especial."))
         total += path.stat().st_size
         if len(found) >= MAX_FILES or total > MAX_BYTES:
             raise PluginError(_("Supera 100 archivos o 5 MB."))

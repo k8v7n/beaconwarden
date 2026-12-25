@@ -11,6 +11,7 @@ from beaconwarden.i18n import _
 
 MAX_FRAME = 262_144  # Límite de tcpdump y Wireshark. Un valor mayor indica un archivo dañado.
 _MAX_HEADER = 1_048_576
+_MAX_LINKS = 32  # Una captura real tiene pocos. Buscar entre miles bloquearía la lectura.
 _PCAP = {
     b"\xd4\xc3\xb2\xa1": ("<", 1e6),
     b"\xa1\xb2\xc3\xd4": (">", 1e6),
@@ -115,7 +116,7 @@ def _pcapng(stream: BinaryIO, metadata: Metadata) -> Iterator[Frame]:
             body = _exactly(stream, _body_size(size, _MAX_HEADER))[:-4]
             link, snap = struct.unpack(order + "HxxI", body[:8])
             interfaces.append(_interface(link, snap, _options(body[8:], order), order))
-            if link not in metadata.links:
+            if len(metadata.links) < _MAX_LINKS and link not in metadata.links:
                 metadata.links.append(link)
         elif kind in (_ENHANCED, _SIMPLE):
             body = _exactly(stream, _body_size(size, MAX_FRAME + _MAX_HEADER))[:-4]

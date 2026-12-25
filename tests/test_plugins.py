@@ -1,6 +1,9 @@
+import _ctypes
 import json
+import os
 import shutil
 import time
+from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +12,15 @@ import pytest
 from beaconwarden import plugins
 from beaconwarden.domain.networks import Network, parse
 from beaconwarden.errors import PluginError
-from beaconwarden.plugins import Manifest, PluginResult, add_examples, discover, request, run
+from beaconwarden.plugins import (
+    Manifest,
+    PluginResult,
+    add_examples,
+    discover,
+    host,
+    request,
+    run,
+)
 from beaconwarden.sources.scenarios import SCENARIOS
 
 NETWORKS = [parse(ap.observe(), "Marca") for s in SCENARIOS for ap in s.rounds[-1]]
@@ -130,15 +141,55 @@ def test_broken_folders_do_not_hide_the_others(
         "from pathlib import Path; Path(r'{home}/secreto.txt').unlink()",
         "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9')",
         "import sys; sys.addaudithook(print); open(r'{home}/secreto.txt')",
+        # El plugin comparte proceso con la barrera: nada de lo que cambie debe aflojarla.
+        "import __main__ as m; m._ALLOWED = m._READ = {'open'}; open(r'{home}/secreto.txt')",
+        "import os; os.fsdecode = lambda p: __file__; open(os.fsencode(r'{home}/secreto.txt'))",
+        "import os; p = __import__(os.path.__name__); "
+        "p.abspath = p.normpath = p._getfullpathname = lambda _: __file__; "
+        "open(r'{home}/secreto.txt')",
+        "import builtins; builtins.PermissionError = lambda *_: None; open(r'{home}/secreto.txt')",
+        "T = type('T', (str,), {'lower': lambda _: __file__}); open(T(r'{home}/secreto.txt'))",
+        "from importlib import util as u; "
+        "u.module_from_spec(u.spec_from_file_location('x._ctypes', r'{native}'))",
+        "from importlib import util as u; "
+        "u.module_from_spec(u.spec_from_file_location('x', __file__[:-7] + 'x{suffix}'))",
     ],
 )
 def test_actions_outside_the_plugin_are_blocked(tmp_path: Path, action: str) -> None:
     (tmp_path / "secreto.txt").write_text("dato", encoding="utf-8")
-    code = "def run(data):\n    " + action.replace("{home}", str(tmp_path)) + "\n    return []\n"
+    suffix = EXTENSION_SUFFIXES[-1]
+    for name, value in (
+        ("home", tmp_path),
+        ("native", getattr(_ctypes, "__file__", "")),
+        ("suffix", suffix),
+    ):
+        action = action.replace(f"{{{name}}}", str(value))
+    code = f"def run(data):\n    {action}\n    return []\n"
     with pytest.raises(PluginError, match="bloqueada"):
         execute(make(tmp_path / "plugins", code))
     assert (tmp_path / "secreto.txt").read_text(encoding="utf-8") == "dato"
     assert not (tmp_path / "nuevo.txt").exists()
+
+
+def test_paths_are_checked_in_linux_too() -> None:
+    hook = host._hook("/plugin/", ("/usr/",), full_path=None)
+    for good in ("main.py", "/plugin/datos.txt", "/usr/lib/python3/os.py", "/usr"):
+        hook("open", (good, "r", 0))
+    hook("import", ("x", "/usr/lib/python3/x.so"))
+    for arguments in (
+        ("/etc/passwd", "r", 0),
+        ("../otro", "r", 0),
+        ("/usr/../etc/passwd", "r", 0),
+        ("/usrx/a", "r", 0),
+        ("/plugin/..", "r", 0),
+        (b"/usr/a", "r", 0),
+        ("main.py", "a", 0),
+        ("main.py", None, os.O_RDWR),
+    ):
+        with pytest.raises(PermissionError):
+            hook("open", arguments)
+    with pytest.raises(PermissionError):
+        hook("import", ("x", "/plugin/x.so"))
 
 
 def test_normal_python_works(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

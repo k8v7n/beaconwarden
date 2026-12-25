@@ -38,7 +38,7 @@ def _run_dashboard() -> None:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise BeaconWardenError(
             _("El dashboard necesita una terminal interactiva."),
-            _("Ábrelo desde Windows Terminal o usa: bwarden --help"),
+            _("Ábrelo desde una terminal o usa: bwarden --help"),
         )
     from beaconwarden.tui.app import BeaconWardenApp  # Textual solo se carga si hace falta.
 

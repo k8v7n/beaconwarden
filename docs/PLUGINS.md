@@ -62,6 +62,8 @@ Cada resultado admite `title` (obligatorio, hasta 200 caracteres), `text` (hasta
 - Se ejecuta en un proceso aparte, con 15 segundos como máximo y sin tus variables de entorno.
 - Puede leer sus propios archivos y los de Python. Se bloquean la red, otros programas, el registro de
   Windows, `ctypes`, los hilos y la escritura de archivos.
+- Un plugin no puede incluir bibliotecas nativas (`.pyd`, `.so`), que no pasarían por estos bloqueos.
+- Las rutas deben ser texto: abrir un archivo con una ruta en `bytes` se bloquea.
 - Hasta 100 archivos y 5 MB por plugin. `print()` no muestra nada.
 
 **Estos bloqueos no son un aislamiento completo.** Python no puede contener a un plugin malicioso, que

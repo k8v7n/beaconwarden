@@ -98,6 +98,13 @@ def test_damaged_files_keep_what_is_readable() -> None:
         assert frames(data)[0].damaged
 
 
+def test_thousands_of_interfaces_do_not_block_the_reader() -> None:
+    section = b"\n\r\r\n" + struct.pack("<IIHHqI", 28, 0x1A2B3C4D, 1, 0, -1, 28)
+    interfaces = b"".join(struct.pack("<IIHHII", 1, 20, n, 0, 0, 20) for n in range(65536))
+    metadata, found = frames(section + interfaces)
+    assert len(metadata.links) == 32 and not found and not metadata.damaged
+
+
 def test_random_damage_never_raises() -> None:
     chance = random.Random(7)  # noqa: S311
     whole = make.sample()

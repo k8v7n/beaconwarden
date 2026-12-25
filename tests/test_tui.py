@@ -10,7 +10,7 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import Button, DataTable, Input, OptionList, Static, Switch, TabbedContent
 
-from beaconwarden import config, log
+from beaconwarden import config, log, sources
 from beaconwarden.domain.adapters import Adapter
 from beaconwarden.domain.audit import Audit
 from beaconwarden.domain.networks import Scan
@@ -90,6 +90,29 @@ def test_every_module_opens_or_says_it_is_pending(
             assert isinstance(app.screen, Dashboard)
 
     drive(home, repository, check, size)
+
+
+def test_every_module_opens_without_wifi_access(home: Path, repository: Repository) -> None:
+    """Lo que ocurre en Linux, donde no hay lectura de redes."""
+
+    def unsupported(*_active: bool) -> Any:
+        raise sources._unsupported()
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        explained = 0
+        for module in MODULES:
+            assert module.screen
+            app.push_screen(module.screen())
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            shown = "\n".join(str(w.render()) for w in app.screen.query(Static))
+            explained += "solo está disponible en Windows" in shown
+            app.pop_screen()
+            await pilot.pause()
+        assert explained == 5
+
+    drive(home, repository, check, (100, 30), unsupported, unsupported)
 
 
 def test_dashboard_shows_latest_scan(home: Path, repository: Repository) -> None:
@@ -894,3 +917,20 @@ def test_intelligence_comparison_report_and_score_evolution(
         assert not isinstance(app.screen, ReportScreen)  # Al quitar una, deja de haber pareja.
 
     drive(home, repository, check, size)
+
+
+def test_packets_with_many_signs_shows_only_the_first(
+    home: Path, repository: Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("beaconwarden.tui.packets.MAX_ALERTS", 1)
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(PacketsScreen())
+        await pilot.pause()
+        app.screen.query_one("#open-sample", Button).press()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert "Se muestran 1 de " in text(app, "#capture-alerts")
+
+    drive(home, repository, check, (100, 30))

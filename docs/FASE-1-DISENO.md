@@ -266,6 +266,7 @@ Esto controla qué datos entrega BeaconWarden, pero **no cumple por completo** e
 1. **SQLite pasa de la fase 5 a la 3.** Inteligencia y anomalías comparan en el tiempo y no pueden funcionar sin historial.
 2. **El laboratorio va primero en la fase 4.** Aporta los datos con los que se prueba todo lo demás.
 3. **Los plugins pasan de la fase 3 al final de la 4.** Un contrato público diseñado antes que los módulos se rompería enseguida.
+4. **Linux queda sin escaneo por ahora** (decidido en la fase 6). No hay un equipo con Linux y tarjeta Wi-Fi donde probarlo, y una función sin probar no se da por terminada.
 
 ### Mejoras propuestas
 

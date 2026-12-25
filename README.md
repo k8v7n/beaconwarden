@@ -56,6 +56,15 @@ nombre, BSSID, fabricante y seguridad.
   `tools/update_oui.py`.
 - «Ya no aparece» significa que Windows no la ha visto en esa lectura, no que se haya apagado.
 
+## Linux
+
+El acceso al Wi-Fi solo está implementado en Windows. En Linux no funcionan el escaneo, el inventario en
+directo, la auditoría de redes reales ni el diagnóstico del adaptador; esas pantallas lo indican. Tampoco
+se crea el PDF, aunque sí los demás formatos.
+
+El laboratorio, Password Security, Packet Analysis, los plugins, el historial y los informes no dependen
+de Windows, pero **todavía no se han ejecutado en un Linux real**.
+
 ## Network Intelligence
 
 El módulo 2 trabaja solo con lo que has guardado: los análisis de Wireless Discovery y las auditorías.

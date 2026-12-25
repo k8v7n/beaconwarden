@@ -56,6 +56,7 @@ if TYPE_CHECKING:
 # shortcut: los paquetes se guardan en memoria; para capturas mayores habría que indexar en disco.
 MAX_PACKETS = 200_000
 MAX_ROWS = 1000
+MAX_ALERTS = 100  # Dibujar miles bloquearía la interfaz.
 
 
 @dataclass(frozen=True)
@@ -227,8 +228,17 @@ class PacketsScreen(ModuleScreen):
                 "$text-muted",
             )
         ]
-        for alert in alerts:
+        for alert in alerts[:MAX_ALERTS]:
             lines += describe(alert)
+        if len(alerts) > MAX_ALERTS:
+            lines += [
+                Content(""),
+                Content(
+                    _("Se muestran {n} de {total}. El resumen guardado los incluye todos.").format(
+                        n=MAX_ALERTS, total=number(len(alerts))
+                    )
+                ),
+            ]
         if not alerts:
             lines += [Content(""), Content(_("No se ha observado nada fuera de lo habitual."))]
         self.query_one("#capture-alerts", Static).update(Content("\n").join(lines))
