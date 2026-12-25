@@ -17,6 +17,7 @@ from beaconwarden.errors import SourceError
 from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
 from beaconwarden.tui.adapters import AdaptersScreen
+from beaconwarden.tui.anomalies import AnomaliesScreen
 from beaconwarden.tui.app import BeaconWardenApp, Dashboard
 from beaconwarden.tui.audit import (
     AuditScreen,
@@ -510,3 +511,74 @@ def test_spectrum_explains_errors(home: Path, repository: Repository) -> None:
         assert "Activa la ubicación" in text(app, "#scan-status")
 
     drive(home, repository, check, (80, 24), scan=fail)
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_anomalies_inventory_and_watch(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    rounds = [lab_scan(4, 0)]
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        async def settle() -> None:
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+
+        app.push_screen(AnomaliesScreen())
+        await pilot.pause()
+        await settle()
+        assert "Añade tus puntos" in text(app, "#alerts")
+        await pilot.press("space", "down", "space")
+        await pilot.pause()
+        assert len(repository.inventory()) == 2
+        assert "Nada fuera de lo esperado" in text(app, "#alerts")
+
+        # Al vigilar, el punto nuevo se avisa una sola vez.
+        await pilot.press("o")
+        await settle()
+        assert not app._notifications
+        rounds.append(lab_scan(4, 1))
+        for _reading in range(2):
+            app.screen.action_scan(True)  # type: ignore[attr-defined]
+            await settle()
+        assert [n.title for n in app._notifications] == ["Indicios nuevos: 1"]
+        assert "Confianza alta" in text(app, "#alerts") and "vigilando" in text(app, "#scan-status")
+        await pilot.press("o")
+        assert "vigilando" not in text(app, "#scan-status")
+
+        # Un punto autorizado que deja de verse sigue en la lista y se puede quitar.
+        rounds.append(replace(lab_scan(4, 0), observations=lab_scan(4, 0).observations[:1]))
+        await pilot.press("s")
+        await settle()
+        table = app.screen.query_one("#heard", DataTable)
+        assert [str(table.get_row_at(i)[0]) for i in range(2)] == ["✔ autorizada", "✔ no visible"]
+        table.move_cursor(row=1)
+        await pilot.press("space")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
+        app.screen.query_one("#yes", Button).press()
+        await pilot.pause()
+        assert len(repository.inventory()) == 1
+
+    drive(home, repository, check, size, scan=lambda active: rounds[-1])
+
+
+def test_anomalies_exercise_never_touches_the_real_inventory(
+    home: Path, repository: Repository
+) -> None:
+    def fail(active: bool) -> Scan:
+        raise AssertionError("El laboratorio no debe escanear")
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(LaboratoryScreen())
+        await pilot.pause()
+        app.screen.query_one("#scenarios", OptionList).highlighted = 4
+        await pilot.pause()
+        await pilot.press("d")
+        await pilot.pause()
+        assert "SIMULADO" in text(app, "#scan-status") and "Evil Twin" in text(app, "#alerts")
+        await pilot.press("space", "enter", "s", "o")
+        await app.workers.wait_for_complete()
+        assert isinstance(app.screen, AnomaliesScreen) and repository.inventory() == []
+
+    drive(home, repository, check, (120, 40), scan=fail)

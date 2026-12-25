@@ -59,13 +59,13 @@ def test_reopening_keeps_data(home: Path) -> None:
 def test_failed_migration_changes_nothing(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = home / "a.db"
     Repository(path).close()
-    bad = home / "002_mala.sql"
+    bad = home / "999_mala.sql"
     bad.write_text("CREATE TABLE nueva (id INTEGER); INSERT INTO inexistente VALUES (1);")
     monkeypatch.setattr(module, "MIGRATIONS", [*MIGRATIONS, bad])
     with pytest.raises(StorageError):
         Repository(path)
     db = sqlite3.connect(path)
-    assert db.execute("PRAGMA user_version").fetchone() == (1,)
+    assert db.execute("PRAGMA user_version").fetchone() == (len(MIGRATIONS),)
     assert db.execute("SELECT count(*) FROM sqlite_master WHERE name = 'nueva'").fetchone() == (0,)
     db.close()
 
@@ -146,3 +146,34 @@ def test_reopened_audit_keeps_the_evidence_of_its_findings(repository: Repositor
     stored = [parse(o) for o in repository.load_audit(1).scan.observations]
     assert evaluate(stored[-1:], stored) == results
     assert {n.name for n in stored} == {"LAB-Oficina"}
+
+
+def test_upgrade_from_the_first_version_keeps_data(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "MIGRATIONS", MIGRATIONS[:1])
+        old = Repository(home / "a.db")
+        old._db.executescript(SCANS)
+        old.close()
+    new = Repository(home / "a.db")
+    assert new.summary().networks == 2 and new.inventory() == []
+    new.close()
+
+
+def test_inventory_is_replaced_and_removed(repository: Repository) -> None:
+    first = Observation("aa", b"\xff\x00", 2412, -40, 17, b"\x00\x02\xff\x00")
+    repository.add_to_inventory(first)
+    changed = replace(first, frequency_mhz=2437)
+    repository.add_to_inventory(changed)
+    assert repository.inventory() == [changed]
+    repository.remove_from_inventory("aa")
+    assert repository.inventory() == []
+    repository.close()
+    for action in (
+        repository.inventory,
+        lambda: repository.add_to_inventory(first),
+        lambda: repository.remove_from_inventory("aa"),
+    ):
+        with pytest.raises(StorageError):
+            action()

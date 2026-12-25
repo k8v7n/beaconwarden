@@ -10,16 +10,14 @@ from textual.content import Content
 from textual.widgets import DataTable, Footer, Input, Static, TabbedContent, TabPane
 
 from beaconwarden.domain.networks import Network, Scan, changes, filter_networks
-from beaconwarden.errors import BeaconWardenError, StorageError
+from beaconwarden.errors import StorageError
 from beaconwarden.export import networks_csv
 from beaconwarden.i18n import _
 from beaconwarden.tui.history import HistoryScreen, notify_error
-from beaconwarden.tui.live import LiveScreen, read_networks
+from beaconwarden.tui.live import OBSERVE_SECONDS, LiveScreen, read_networks
 
 if TYPE_CHECKING:
     from beaconwarden.tui.app import BeaconWardenApp
-
-OBSERVE_SECONDS = 15
 
 
 class DiscoveryScreen(LiveScreen):
@@ -60,16 +58,7 @@ class DiscoveryScreen(LiveScreen):
             "BSSID",
         )  # fmt: skip
         table.focus()
-        self._observer = self.set_interval(OBSERVE_SECONDS, self._observe, pause=True)
-        self._observing = False
         self.action_scan(False)
-
-    def _observe(self) -> None:
-        self.action_scan(True)
-
-    def _failed(self, error: BeaconWardenError) -> None:
-        self._set_observing(False)
-        super()._failed(error)
 
     def _received(self, scan: Scan, networks: list[Network]) -> None:
         # Solo se comparan lecturas en directo consecutivas, no con un análisis del historial.
@@ -142,19 +131,9 @@ class DiscoveryScreen(LiveScreen):
             parts.append(_("pulsa s para buscar más"))
         return " · ".join(parts)
 
-    def _set_observing(self, observing: bool) -> None:
-        self._observing = observing
-        if observing:
-            self._observer.reset()
-            self._observer.resume()
-        else:
-            self._observer.pause()
-
     def action_observe(self) -> None:
-        self._set_observing(not self._observing)
-        if self._observing:
-            self.action_scan(True)
-        elif self._scan and not self._busy:
+        super().action_observe()
+        if not self._observing and self._scan and not self._busy:
             self._status(self._summary())
 
     def action_focus_filter(self) -> None:

@@ -195,7 +195,7 @@ Cada hallazgo tiene dos ejes independientes:
 | WPS anunciado | Medio | Configuración débil; no prueba que sea explotable |
 | WPA2 sin PMF | Medio | Configuración débil |
 | WPA2/WPA3 en transición | Bajo | Configuración débil |
-| Mismo SSID con seguridad más débil | Medio | Indicador sospechoso; el fabricante se valorará en la fase 4.8 |
+| Mismo SSID con seguridad más débil | Medio | Indicador sospechoso; el fabricante se valora en el módulo 6 |
 | IE ausentes o dañados | Informativo | Información insuficiente |
 
 ### Cálculo
@@ -210,7 +210,7 @@ Cada hallazgo tiene dos ejes independientes:
 
 ### Evil Twin
 
-Se combinan varios indicadores: seguridad distinta, fabricante distinto, capacidades distintas, aparición reciente y ausencia del inventario autorizado. Las redes *mesh* y los repetidores comparten SSID legítimamente, así que esa coincidencia por sí sola no genera alerta. El resultado es un nivel de confianza con sus evidencias, nunca «ataque confirmado».
+Se combinan varios indicadores: seguridad distinta, fabricante distinto, capacidades distintas, aparición reciente y ausencia del inventario autorizado. Las redes *mesh* y los repetidores comparten SSID legítimamente, así que esa coincidencia por sí sola solo da un indicio de confianza baja, y únicamente si el punto no está en el inventario (ajustado en la fase 4.8). El resultado es un nivel de confianza con sus evidencias, nunca «ataque confirmado».
 
 ## 7. Seguridad y privacidad
 

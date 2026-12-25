@@ -6,7 +6,7 @@ Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Al
 
 > **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
 > diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, el
-> análisis de canales, la auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> análisis de canales, la detección de anomalías, la auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -132,6 +132,31 @@ En 2,4 GHz se proponen los canales 1, 6 y 11; en 5 y 6 GHz, bloques de 80 MHz de
 Comprueba qué permite tu país. No hay recomendación con menos de 3 redes visibles o ninguna en esa
 banda, porque un canal vacío no se distingue de una banda que el adaptador no ve.
 
+## Network Anomaly Detection
+
+El módulo 6 compara lo que se ve con **tu inventario de puntos de acceso autorizados**. Añade o quita
+los tuyos con la barra espaciadora. Con `s` escaneas y con `o` vigilas: escanea cada 15 segundos y
+avisa de cada indicio nuevo mientras la pantalla esté abierta.
+
+| Indicio | Confianza |
+|---|---|
+| Un punto no inventariado usa el nombre de tu red | De baja a alta, según cuántas señales se sumen |
+| Un nombre se lee casi igual que el tuyo | Media |
+| Un punto tuyo cambia respecto al inventario | Alta si baja su seguridad; baja si solo cambia el canal |
+| La señal de un punto tuyo se aleja de lo habitual (con 5 análisis guardados o más) | Baja |
+| Redes que no estaban en tus análisis guardados | Baja |
+
+En el primer caso se suman: seguridad más débil (cuenta doble), otro fabricante, PMF o WPS distintos,
+más señal que los tuyos, ausencia de los tuyos y no haberse visto antes. Con dos, la confianza es media;
+con tres, alta. Si el BSSID es casi igual al de un punto tuyo y su seguridad no es más débil, es baja.
+
+La confianza indica cuánto conviene investigarlo. **Ningún indicio demuestra un ataque**: los
+repetidores y las redes mesh también comparten nombre. Tampoco se detecta todo: una copia con el mismo
+nombre, BSSID y configuración no se distingue de la original. El módulo solo observa.
+
+En el laboratorio, `d` toma la primera ronda del escenario como inventario y analiza la última, sin
+guardar nada.
+
 ## Diagnóstico del adaptador
 
 El módulo 8 muestra modelo, fabricante, MAC, controlador, bandas y estándares de cada tarjeta Wi-Fi,
@@ -160,7 +185,7 @@ carpeta. Nada se envía a Internet. Para borrar los datos, elimina esa carpeta.
 | Archivo | Contenido |
 |---|---|
 | `config.json` | Preferencias |
-| `beaconwarden.db` | Historial (SQLite) |
+| `beaconwarden.db` | Historial e inventario autorizado (SQLite) |
 | `exports\` | Inventarios exportados en CSV |
 | `reports\` | Informes en HTML y JSON |
 | `beaconwarden.log` | Logs en JSON, uno por línea; máximo 4 archivos de 1 MB |

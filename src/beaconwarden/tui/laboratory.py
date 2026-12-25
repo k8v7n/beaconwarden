@@ -17,6 +17,7 @@ from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
 from beaconwarden.sources.lab import LabAp
 from beaconwarden.sources.scenarios import SCENARIOS, Expected, Scenario
+from beaconwarden.tui.anomalies import AnomaliesScreen
 from beaconwarden.tui.audit import ResultsScreen
 from beaconwarden.tui.screens import ModuleScreen
 
@@ -25,7 +26,10 @@ if TYPE_CHECKING:
 
 
 class LaboratoryScreen(ModuleScreen):
-    BINDINGS = [("a", "audit", _("Auditar escenario"))]
+    BINDINGS = [
+        ("a", "audit", _("Auditar escenario")),
+        ("d", "detect", _("Detectar anomalías")),
+    ]
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="split"):
@@ -77,35 +81,31 @@ class LaboratoryScreen(ModuleScreen):
         audit = Audit(
             _("Laboratorio: {name}").format(name=self._scenario.name),
             _("Redes ficticias"),
-            Scan(
-                "lab",
-                _("Laboratorio (ficticio)"),
-                True,
-                datetime.now(UTC),
-                tuple(ap.observe() for ap in aps),
-            ),
+            _scan(aps),
             frozenset(ap.bssid for ap in aps),
         )
         self.app.push_screen(ResultsScreen(audit))
+
+    def action_detect(self) -> None:
+        """Toma la primera ronda como inventario autorizado y la última como lectura."""
+        rounds = self._scenario.rounds
+        self.app.push_screen(AnomaliesScreen((_scan(rounds[0]), _scan(rounds[-1]))))
 
     def on_button_pressed(self) -> None:
         repository = cast("BeaconWardenApp", self.app).repository
         try:
             for aps in self._scenario.rounds:
-                repository.save_scan(
-                    Scan(
-                        "lab",
-                        _("Laboratorio (ficticio)"),
-                        True,
-                        datetime.now(UTC),
-                        tuple(ap.observe() for ap in aps),
-                    )
-                )
+                repository.save_scan(_scan(aps))
         except StorageError as error:
             logging.getLogger(__name__).exception("No se pudo guardar el escenario")
             self.notify(str(error), title="Error", severity="error", markup=False)
             return
         self.notify(_("Guardado en el historial como SIMULADO."))
+
+
+def _scan(aps: tuple[LabAp, ...]) -> Scan:
+    observations = tuple(ap.observe() for ap in aps)
+    return Scan("lab", _("Laboratorio (ficticio)"), True, datetime.now(UTC), observations)
 
 
 def _cells(number: int, ap: LabAp) -> tuple[str, ...]:

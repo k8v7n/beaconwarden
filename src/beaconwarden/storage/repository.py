@@ -233,6 +233,36 @@ class Repository:
             for at, simulated, *row in rows
         ]
 
+    def inventory(self) -> list[Observation]:
+        """Puntos de acceso autorizados, tal como se anunciaban al añadirlos."""
+        try:
+            rows = self._db.execute(
+                "SELECT bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies"
+                " FROM inventory ORDER BY ssid, bssid"
+            ).fetchall()
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede leer el inventario.")) from error
+        return [Observation(*row) for row in rows]
+
+    def add_to_inventory(self, o: Observation) -> None:
+        try:
+            with self._db:
+                self._db.execute(
+                    "INSERT OR REPLACE INTO inventory"
+                    " (bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (o.bssid, o.ssid, o.frequency_mhz, o.rssi_dbm, o.capabilities, o.ies),
+                )
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede guardar el inventario.")) from error
+
+    def remove_from_inventory(self, bssid: str) -> None:
+        try:
+            with self._db:
+                self._db.execute("DELETE FROM inventory WHERE bssid = ?", (bssid,))
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede guardar el inventario.")) from error
+
     def load_scan(self, scan_id: int) -> Scan:
         try:
             scan = self._db.execute(

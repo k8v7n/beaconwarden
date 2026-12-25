@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from textual import work
+from textual.timer import Timer
 from textual.worker import get_current_worker
 
 from beaconwarden.domain.networks import Network, Scan, parse
@@ -16,10 +17,28 @@ if TYPE_CHECKING:
     from beaconwarden.tui.app import BeaconWardenApp
 
 
+OBSERVE_SECONDS = 15
+
+
 class LiveScreen(ModuleScreen):
     def __init__(self) -> None:
         super().__init__()
         self._busy = False
+        self._observing = False
+        self._observer: Timer | None = None
+
+    def action_observe(self) -> None:
+        self._set_observing(not self._observing)
+        if self._observing:
+            self.action_scan(True)
+
+    def _set_observing(self, observing: bool) -> None:
+        self._observing = observing
+        if self._observer:
+            self._observer.stop()
+            self._observer = None
+        if observing:
+            self._observer = self.set_interval(OBSERVE_SECONDS, lambda: self.action_scan(True))
 
     def action_scan(self, active: bool) -> None:
         if self._busy:
@@ -44,6 +63,7 @@ class LiveScreen(ModuleScreen):
 
     def _failed(self, error: BeaconWardenError) -> None:
         self._busy = False
+        self._set_observing(False)
         self._status(f"{error} {error.hint}".strip())
 
     def _finished(self, scan: Scan, networks: list[Network]) -> None:

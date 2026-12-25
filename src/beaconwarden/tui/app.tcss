@@ -65,6 +65,8 @@ HistoryScreen, ConfirmScreen, AuthorizationScreen, ReportScreen { align: center 
 .buttons Button { margin-right: 2; }
 
 #heard { height: 35%; background: $background; }
+#alert-box { height: 1fr; border: round $secondary; padding: 0 1; }
+#alert-box:focus { border: round $primary; }
 #spectrum { height: 1fr; }
 #spectrum TabPane { padding: 0 1; }
 

@@ -272,7 +272,7 @@ def _priority(result: Result) -> tuple[bool, bool, int]:
     return result.score is None, value is None, value or 0
 
 
-def _strength(network: Network) -> int | None:
+def strength(network: Network) -> int | None:
     """Compara grandes niveles: WPA2 y WPA3 juntos son normales durante una migración."""
     if network.security == "Desconocida":
         return None
@@ -282,13 +282,13 @@ def _strength(network: Network) -> int | None:
 
 
 def _same_name(network: Network, visible: Iterable[Network]) -> list[Finding]:
-    strength = _strength(network)
-    if network.hidden or strength is None:
+    level = strength(network)
+    if network.hidden or level is None:
         return []
     stronger = [
         other
         for other in visible
-        if other.observation.ssid == network.observation.ssid and (_strength(other) or 0) > strength
+        if other.observation.ssid == network.observation.ssid and (strength(other) or 0) > level
     ]
     if not stronger:
         return []

@@ -6,6 +6,7 @@ from textual.screen import Screen
 
 from beaconwarden.i18n import _
 from beaconwarden.tui.adapters import AdaptersScreen
+from beaconwarden.tui.anomalies import AnomaliesScreen
 from beaconwarden.tui.audit import AuditScreen
 from beaconwarden.tui.discovery import DiscoveryScreen
 from beaconwarden.tui.intelligence import IntelligenceScreen
@@ -28,7 +29,7 @@ MODULES = (
     Module("Security Audit", _("Auditoría de seguridad y puntuación"), AuditScreen),
     Module("Password Security", _("Evaluación y generación de contraseñas")),
     Module("Radio Frequency Analysis", _("Ocupación de canales y cobertura"), SpectrumScreen),
-    Module("Network Anomaly Detection", _("Cambios y redes sospechosas")),
+    Module("Network Anomaly Detection", _("Cambios y redes sospechosas"), AnomaliesScreen),
     Module("Packet Analysis", _("Análisis de capturas PCAP")),
     Module("Device & Adapter Information", _("Diagnóstico del adaptador Wi-Fi"), AdaptersScreen),
     Module("Security Reports", _("Informes de auditoría"), ReportsScreen),
