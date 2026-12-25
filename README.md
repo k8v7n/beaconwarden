@@ -15,8 +15,8 @@ no ataca, no se conecta a redes ajenas y no envía nada a Internet.
 
 ## Instalación (Windows 11)
 
-Necesitas Python 3.11 o posterior; se prueba con 3.11 y 3.13. Descarga el archivo `.whl` de la página de
-versiones del repositorio y ejecuta, en la carpeta donde lo guardaste:
+Necesitas Python 3.11 o posterior; se prueba con 3.11 y 3.13. Descarga el archivo `.whl` de la
+[página de versiones](https://github.com/k8v7n/beaconwarden/releases) y ejecuta, en la carpeta donde lo guardaste:
 
 ```powershell
 py -m venv beaconwarden
@@ -72,7 +72,7 @@ directo, la auditoría de redes reales ni el diagnóstico del adaptador; esas pa
 se crea el PDF, aunque sí los demás formatos.
 
 El laboratorio, Password Security, Packet Analysis, los plugins, el historial y los informes no dependen
-de Windows, pero **todavía no se han ejecutado en un Linux real**.
+de Windows. Las pruebas automáticas pasan en Ubuntu, pero nadie lo ha usado todavía a diario en Linux.
 
 ## Network Intelligence
 
