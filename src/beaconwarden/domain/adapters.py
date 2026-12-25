@@ -10,6 +10,12 @@ State = Literal["connected", "disconnected", "busy", "not_ready"]
 ScanAccess = Literal["ok", "denied", "error"]
 Status = Literal["yes", "limited", "no"]
 
+RADIO_HINT = _("Actívalo en Configuración > Red e Internet.")
+LOCATION_HINT = _(
+    "En Configuración > Privacidad y seguridad > Ubicación, activa la ubicación y el acceso de "
+    "las aplicaciones de escritorio."
+)
+
 
 @dataclass(frozen=True)
 class Adapter:
@@ -65,14 +71,11 @@ def diagnose(adapter: Adapter) -> tuple[Check, ...]:
 
 def _scan(adapter: Adapter) -> tuple[Status, str]:
     if adapter.radio_on is False:
-        return "no", _("El Wi-Fi está apagado. Actívalo en Configuración > Red e Internet.")
+        return "no", _("El Wi-Fi está apagado.") + " " + RADIO_HINT
     if adapter.state == "not_ready":
         return "no", _("El adaptador no está listo. Comprueba que esté activado.")
     if adapter.scan_access == "denied":
-        return "no", _(
-            "Windows deniega el acceso. En Configuración > Privacidad y seguridad > Ubicación, "
-            "activa la ubicación y el acceso de las aplicaciones de escritorio."
-        )
+        return "no", _("Windows deniega el acceso.") + " " + LOCATION_HINT
     if adapter.scan_access == "error":
         return "no", _("El controlador no devuelve la lista de redes.")
     return "yes", _("El adaptador y los permisos lo permiten.")

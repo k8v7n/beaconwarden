@@ -1,12 +1,12 @@
 """Repositorio SQLite: abre la base, la migra y responde a las consultas de la aplicación."""
 
 import sqlite3
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
 from beaconwarden.domain.models import Observation
+from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
 
@@ -24,6 +24,15 @@ class Summary:
     alerts: dict[str, int] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class StoredScan:
+    id: int
+    at: datetime
+    adapter: str
+    simulated: bool
+    networks: int
+
+
 class Repository:
     def __init__(self, path: Path) -> None:
         try:
@@ -32,6 +41,8 @@ class Repository:
             raise _unavailable(path) from error
         try:
             self._db.execute("PRAGMA foreign_keys = ON")
+            # Lo borrado se sobrescribe: el historial contiene datos de redes ajenas.
+            self._db.execute("PRAGMA secure_delete = ON")
             self._migrate()
         except sqlite3.Error as error:
             self._db.close()
@@ -60,16 +71,19 @@ class Repository:
     def _version(self) -> int:
         return int(self._db.execute("PRAGMA user_version").fetchone()[0])
 
-    def save_scan(
-        self, source: str, adapter: str, simulated: bool, observations: Iterable[Observation]
-    ) -> None:
+    def save_scan(self, scan: Scan) -> None:
         """Guarda un análisis completo o, si algo falla, nada."""
         try:
             with self._db:
                 scan_id = self._db.execute(
                     "INSERT INTO scans (source, adapter, simulated, started_at)"
                     " VALUES (?, ?, ?, ?)",
-                    (source, adapter, int(simulated), datetime.now(UTC).isoformat()),
+                    (
+                        scan.source,
+                        scan.adapter,
+                        int(scan.simulated),
+                        scan.at.astimezone(UTC).isoformat(),
+                    ),
                 ).lastrowid
                 self._db.executemany(
                     "INSERT INTO observations"
@@ -85,11 +99,56 @@ class Repository:
                             o.capabilities,
                             o.ies,
                         )
-                        for o in observations
+                        for o in scan.observations
                     ),
                 )
         except sqlite3.Error as error:
             raise StorageError(_("No se puede guardar el análisis.")) from error
+
+    def scans(self) -> list[StoredScan]:
+        """Análisis guardados, del más reciente al más antiguo."""
+        try:
+            rows = self._db.execute(
+                "SELECT id, started_at, adapter, simulated,"
+                " (SELECT count(*) FROM observations WHERE scan_id = scans.id)"
+                " FROM scans ORDER BY started_at DESC, id DESC"
+            ).fetchall()
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede leer el historial.")) from error
+        return [
+            StoredScan(id_, datetime.fromisoformat(at), adapter, bool(simulated), networks)
+            for id_, at, adapter, simulated, networks in rows
+        ]
+
+    def load_scan(self, scan_id: int) -> Scan:
+        try:
+            scan = self._db.execute(
+                "SELECT source, adapter, simulated, started_at FROM scans WHERE id = ?", (scan_id,)
+            ).fetchone()
+            rows = self._db.execute(
+                "SELECT bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies"
+                " FROM observations WHERE scan_id = ? ORDER BY id",
+                (scan_id,),
+            ).fetchall()
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede leer el historial.")) from error
+        if scan is None:
+            raise StorageError(_("Ese análisis ya no existe."))
+        source, adapter, simulated, at = scan
+        return Scan(
+            source,
+            adapter,
+            bool(simulated),
+            datetime.fromisoformat(at),
+            tuple(Observation(*row) for row in rows),
+        )
+
+    def delete_scan(self, scan_id: int) -> None:
+        try:
+            with self._db:
+                self._db.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede borrar el análisis.")) from error
 
     def summary(self) -> Summary:
         try:

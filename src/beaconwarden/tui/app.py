@@ -18,6 +18,7 @@ from textual.worker import get_current_worker
 from beaconwarden import __author__, __version__, system
 from beaconwarden.config import Config
 from beaconwarden.domain.adapters import Adapter
+from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import SourceError, StorageError
 from beaconwarden.i18n import _
 from beaconwarden.storage.repository import Repository, Summary
@@ -162,9 +163,11 @@ class BeaconWardenApp(App[None]):
         config_path: Path,
         repository: Repository,
         adapters: Callable[[], list[Adapter]],
+        scan: Callable[[bool], Scan],
     ) -> None:
         super().__init__()
         self.adapters = adapters
+        self.scan = scan
         self.config_path = config_path
         self.repository = repository
         self.register_theme(THEME)

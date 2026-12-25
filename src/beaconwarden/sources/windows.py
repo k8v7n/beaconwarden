@@ -9,15 +9,25 @@ import ctypes
 import logging
 import re
 import subprocess
+import time
 import uuid
 import winreg
 from collections.abc import Iterator
 from contextlib import contextmanager
 from ctypes import wintypes
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
-from beaconwarden.domain.adapters import Adapter, Band, ScanAccess, State
+from beaconwarden.domain.adapters import (
+    LOCATION_HINT,
+    RADIO_HINT,
+    Adapter,
+    Band,
+    ScanAccess,
+    State,
+)
+from beaconwarden.domain.models import Observation
+from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import SourceError
 from beaconwarden.i18n import _
 
@@ -26,6 +36,9 @@ logger = logging.getLogger(__name__)
 ERROR_ACCESS_DENIED = 5
 ERROR_BUFFER_OVERFLOW = 111
 ERROR_SERVICE_NOT_ACTIVE = 1062
+ERROR_RADIO_OFF = 0x80342002
+
+SCAN_SECONDS = 4  # Plazo que Microsoft exige a los controladores para completar un escaneo.
 
 # Valores de WLAN_INTF_OPCODE.
 OPCODE_RADIO_STATE = 4
@@ -61,6 +74,29 @@ class _InterfaceCapability(ctypes.Structure):
     ]
 
 
+class _BssEntry(ctypes.Structure):
+    _fields_ = [
+        ("ssid_length", wintypes.ULONG),
+        ("ssid", ctypes.c_ubyte * 32),
+        ("phy_id", wintypes.ULONG),
+        ("bssid", ctypes.c_ubyte * 6),
+        ("bss_type", ctypes.c_uint),
+        ("phy_type", ctypes.c_uint),
+        ("rssi", wintypes.LONG),
+        ("link_quality", wintypes.ULONG),
+        ("in_regulatory_domain", ctypes.c_ubyte),
+        ("beacon_period", wintypes.USHORT),
+        ("timestamp", ctypes.c_uint64),
+        ("host_timestamp", ctypes.c_uint64),
+        ("capabilities", wintypes.USHORT),
+        ("frequency_khz", wintypes.ULONG),
+        ("rate_count", wintypes.ULONG),
+        ("rates", wintypes.USHORT * 126),
+        ("ie_offset", wintypes.ULONG),
+        ("ie_size", wintypes.ULONG),
+    ]
+
+
 class _PhyRadioState(ctypes.Structure):
     _fields_ = [
         ("index", wintypes.DWORD),
@@ -88,22 +124,102 @@ _AdapterAddresses._fields_ = [
 
 def list_adapters() -> list[Adapter]:
     with _wlan() as (api, handle):
-        interfaces = ctypes.c_void_p()
-        code = api.WlanEnumInterfaces(handle, None, ctypes.byref(interfaces))
-        if code or not interfaces.value:
+        addresses = _addresses()
+        return [_adapter(api, handle, info, addresses) for info in _interfaces(api, handle)]
+
+
+def scan(active: bool) -> Scan:
+    """Lee las redes cercanas; con `active` pide antes a Windows que las busque."""
+    with _wlan() as (api, handle):
+        interfaces = _interfaces(api, handle)
+        if not interfaces:
             raise SourceError(
-                _("Windows no permite consultar los adaptadores Wi-Fi (error {code}).").format(
-                    code=code
-                )
+                _("No se ha encontrado ningún adaptador Wi-Fi."),
+                _("El laboratorio funciona sin adaptador."),
             )
-        try:
-            count = wintypes.DWORD.from_address(interfaces.value).value
-            # La lista empieza tras dos DWORD: número de elementos e índice.
-            items = (_InterfaceInfo * count).from_address(interfaces.value + 8)
-            addresses = _addresses()
-            return [_adapter(api, handle, item, addresses) for item in items]
-        finally:
-            api.WlanFreeMemory(interfaces)
+        # shortcut: solo el primer adaptador listo; elegir cuando haya equipos con varios.
+        info = next((i for i in interfaces if STATES.get(i.state) != "not_ready"), interfaces[0])
+        if active:
+            code = api.WlanScan(handle, ctypes.byref(info.guid), None, None, None)
+            if code:
+                logger.warning("Escaneo no iniciado", extra={"code": code})
+                raise _scan_error(code)
+            time.sleep(SCAN_SECONDS)
+        code, data = _bss_list(api, handle, info)
+        if code:
+            logger.warning("Lista de redes no disponible", extra={"code": code})
+            raise _scan_error(code)
+    return Scan("windows", info.description, False, datetime.now(UTC), parse_bss_list(data))
+
+
+def parse_bss_list(data: bytes) -> tuple[Observation, ...]:
+    """WLAN_BSS_LIST: tamaño total, número de redes y sus entradas."""
+    count = int.from_bytes(data[4:8], "little")
+    size = ctypes.sizeof(_BssEntry)
+    found: dict[str, Observation] = {}
+    for start in range(8, 8 + count * size, size):
+        if start + size > len(data):
+            break
+        entry = _BssEntry.from_buffer_copy(data, start)
+        bssid = ":".join(f"{byte:02X}" for byte in entry.bssid)
+        ies_start = start + entry.ie_offset
+        observation = Observation(
+            bssid=bssid,
+            ssid=bytes(entry.ssid[: min(entry.ssid_length, 32)]),
+            frequency_mhz=entry.frequency_khz // 1000,
+            rssi_dbm=entry.rssi,
+            capabilities=entry.capabilities,
+            ies=data[ies_start : ies_start + entry.ie_size],
+        )
+        if bssid not in found or found[bssid].rssi_dbm < observation.rssi_dbm:
+            found[bssid] = observation
+    return tuple(found.values())
+
+
+def _scan_error(code: int) -> SourceError:
+    if code == ERROR_ACCESS_DENIED:
+        return SourceError(_("Windows deniega el acceso a las redes Wi-Fi."), LOCATION_HINT)
+    if code & 0xFFFFFFFF == ERROR_RADIO_OFF:
+        return SourceError(_("El Wi-Fi está apagado."), RADIO_HINT)
+    return SourceError(
+        _("El adaptador no ha podido buscar redes (error {code}).").format(code=code),
+        _("Consulta el diagnóstico en Device & Adapter Information."),
+    )
+
+
+def _interfaces(api: ctypes.WinDLL, handle: wintypes.HANDLE) -> list[_InterfaceInfo]:
+    result = ctypes.c_void_p()
+    code = api.WlanEnumInterfaces(handle, None, ctypes.byref(result))
+    if code or not result.value:
+        raise SourceError(
+            _("Windows no permite consultar los adaptadores Wi-Fi (error {code}).").format(
+                code=code
+            )
+        )
+    try:
+        count = wintypes.DWORD.from_address(result.value).value
+        # La lista empieza tras dos DWORD: número de elementos e índice.
+        size = ctypes.sizeof(_InterfaceInfo)
+        data = ctypes.string_at(result.value + 8, count * size)
+        return [_InterfaceInfo.from_buffer_copy(data, i * size) for i in range(count)]
+    finally:
+        api.WlanFreeMemory(result)
+
+
+def _bss_list(
+    api: ctypes.WinDLL, handle: wintypes.HANDLE, info: _InterfaceInfo
+) -> tuple[int, bytes]:
+    result = ctypes.c_void_p()
+    any_bss_type = 3
+    code = api.WlanGetNetworkBssList(
+        handle, ctypes.byref(info.guid), None, any_bss_type, False, None, ctypes.byref(result)
+    )
+    if code or not result.value:
+        return code, b""
+    try:
+        return 0, ctypes.string_at(result.value, wintypes.DWORD.from_address(result.value).value)
+    finally:
+        api.WlanFreeMemory(result)
 
 
 @contextmanager
@@ -203,13 +319,8 @@ def _auth_algorithms(data: bytes) -> set[int]:
 
 def _scan_access(api: ctypes.WinDLL, handle: wintypes.HANDLE, info: _InterfaceInfo) -> ScanAccess:
     """Comprueba el permiso pidiendo la lista que Windows ya tiene; no se lee ni se guarda."""
-    result = ctypes.c_void_p()
-    any_bss_type = 3
-    code = api.WlanGetNetworkBssList(
-        handle, ctypes.byref(info.guid), None, any_bss_type, False, None, ctypes.byref(result)
-    )
+    code, _data = _bss_list(api, handle, info)
     if not code:
-        api.WlanFreeMemory(result)
         return "ok"
     logger.warning("Lista de redes no disponible", extra={"code": code})
     return "denied" if code == ERROR_ACCESS_DENIED else "error"

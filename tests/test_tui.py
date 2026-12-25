@@ -1,19 +1,22 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from textual.pilot import Pilot
-from textual.widgets import Button, DataTable, OptionList, Static, Switch
+from textual.widgets import Button, DataTable, Input, OptionList, Static, Switch
 
 from beaconwarden import config
 from beaconwarden.domain.adapters import Adapter
+from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import SourceError
 from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
 from beaconwarden.tui.adapters import AdaptersScreen
 from beaconwarden.tui.app import BeaconWardenApp, Dashboard
+from beaconwarden.tui.discovery import ConfirmScreen, DiscoveryScreen, HistoryScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
 from beaconwarden.tui.screens import SettingsScreen
@@ -23,16 +26,22 @@ from tests.test_repository import SCANS
 Check = Callable[[BeaconWardenApp, Pilot[Any]], Awaitable[None]]
 
 
+def lab_scan(scenario: int, number: int) -> Scan:
+    observations = tuple(ap.observe() for ap in SCENARIOS[scenario].rounds[number])
+    return Scan("lab", "ficticio", True, datetime.now(UTC), observations)
+
+
 def drive(
     home: Path,
     repository: Repository,
     check: Check,
     size: tuple[int, int],
     adapters: Callable[[], list[Adapter]] = lambda: [ADAPTER],
+    scan: Callable[[bool], Scan] = lambda active: lab_scan(4, 0),
 ) -> None:
     async def main() -> None:
         app = BeaconWardenApp(
-            config.Config(animation=False), home / "config.json", repository, adapters
+            config.Config(animation=False), home / "config.json", repository, adapters, scan
         )
         async with app.run_test(size=size) as pilot:
             await pilot.pause()
@@ -182,3 +191,83 @@ def test_adapter_information(
         assert module in cards and "Leyendo" not in cards
 
     drive(home, repository, check, (100, 40), adapters)
+
+
+async def settle(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+    await app.workers.wait_for_complete()
+    await pilot.pause()
+
+
+@pytest.mark.parametrize("size", [(130, 40), (80, 24)])
+def test_discovery_scan_filter_save_and_history(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(DiscoveryScreen())
+        await pilot.pause()
+        await settle(app, pilot)
+        table = app.screen.query_one("#found", DataTable)
+        assert table.row_count == 2 and "SIMULADO" in text(app, "#scan-status")
+        assert "WPA2-Enterprise" in text(app, "#detail")
+
+        await pilot.press("s")
+        await settle(app, pilot)
+        assert table.row_count == 3
+        assert "Nueva: LAB-Oficina (06:00:00:99:00:01)" in text(app, "#changes")
+
+        await pilot.press("f", *"canal:6")
+        await pilot.pause()
+        assert table.row_count == 1 and "Abierta" in text(app, "#detail")
+        await pilot.press("x")
+        await pilot.pause()
+        assert "necesitan un número" in text(app, "#scan-status")
+        app.screen.query_one("#filter", Input).value = "nada"
+        await pilot.pause()
+        assert table.row_count == 0 and "Ninguna red" in text(app, "#detail")
+        app.screen.query_one("#filter", Input).value = ""
+        await pilot.press("enter", "g", "e")
+        await pilot.pause()
+        assert len(list((home / "exports").glob("simulado-*.csv"))) == 1
+        assert [s.networks for s in repository.scans()] == [3]
+
+        await pilot.press("h")
+        await pilot.pause()
+        assert isinstance(app.screen, HistoryScreen)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert "HISTORIAL" in text(app, "#scan-status")
+        await pilot.press("g")
+        assert len(repository.scans()) == 1
+
+        for button, left in (("#no", 1), ("#yes", 0)):
+            await pilot.press("h")
+            await pilot.pause()
+            await pilot.press("b")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmScreen)
+            await pilot.click(button)
+            await pilot.pause()
+            assert len(repository.scans()) == left
+            await pilot.press("escape")
+            await pilot.pause()
+
+    drive(home, repository, check, size, scan=lambda active: lab_scan(4, int(active)))
+
+
+def test_discovery_explains_errors_and_stops_observing(home: Path, repository: Repository) -> None:
+    def scan(active: bool) -> Scan:
+        if active:
+            raise SourceError("El Wi-Fi está apagado.", "Actívalo.")
+        return lab_scan(6, 0)
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        screen = DiscoveryScreen()
+        app.push_screen(screen)
+        await pilot.pause()
+        await settle(app, pilot)
+        assert app.screen.query_one("#found", DataTable).row_count == 4
+        await pilot.press("o")
+        await settle(app, pilot)
+        assert "Actívalo." in text(app, "#scan-status") and not screen._observing
+
+    drive(home, repository, check, (130, 40), scan=scan)

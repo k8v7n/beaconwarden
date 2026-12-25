@@ -1,6 +1,7 @@
 """Laboratorio: escenarios simulados con un ejercicio cada uno."""
 
 import logging
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
 from rich.text import Text
@@ -10,6 +11,7 @@ from textual.content import Content
 from textual.widgets import Button, DataTable, Footer, OptionList, Static
 
 from beaconwarden.domain.models import ssid_text
+from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
 from beaconwarden.sources.lab import LabAp
@@ -84,7 +86,13 @@ class LaboratoryScreen(ModuleScreen):
         try:
             for aps in self._scenario.rounds:
                 repository.save_scan(
-                    "lab", _("Laboratorio (ficticio)"), True, [ap.observe() for ap in aps]
+                    Scan(
+                        "lab",
+                        _("Laboratorio (ficticio)"),
+                        True,
+                        datetime.now(UTC),
+                        tuple(ap.observe() for ap in aps),
+                    )
                 )
         except StorageError as error:
             logging.getLogger(__name__).exception("No se pudo guardar el escenario")

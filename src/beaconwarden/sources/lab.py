@@ -5,13 +5,10 @@ aplicación procesa el laboratorio igual que un escaneo.
 """
 
 from dataclasses import dataclass
-from typing import Literal
 
+from beaconwarden.domain.adapters import Band
 from beaconwarden.domain.models import Observation
-
-Security = Literal["Abierta", "OWE", "WEP", "WPA", "WPA2", "WPA2-Enterprise", "WPA2/WPA3", "WPA3"]
-Pmf = Literal["no", "opcional", "obligatorio"]
-Band = Literal["2,4 GHz", "5 GHz", "6 GHz"]
+from beaconwarden.domain.networks import Pmf, Security
 
 _BAND_BASE_MHZ = {"2,4 GHz": 2407, "5 GHz": 5000, "6 GHz": 5950}
 _PMF_BITS = {"no": 0x00, "opcional": 0x80, "obligatorio": 0xC0}

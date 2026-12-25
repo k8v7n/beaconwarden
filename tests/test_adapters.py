@@ -5,6 +5,7 @@ import pytest
 
 from beaconwarden import sources
 from beaconwarden.domain.adapters import Adapter, diagnose
+from beaconwarden.domain.networks import parse
 from beaconwarden.errors import SourceError
 
 ADAPTER = Adapter(
@@ -94,3 +95,26 @@ if sys.platform == "win32":
         for adapter in adapters:
             assert adapter.model and len(diagnose(adapter)) == 7
             assert adapter.mac is None or len(adapter.mac) == 17
+
+    def test_real_scan_answers_or_explains() -> None:
+        try:
+            scan = windows.scan(active=False)
+        except SourceError as error:
+            assert str(error)
+            return
+        for observation in scan.observations:
+            network = parse(observation)
+            assert len(network.bssid) == 17 and 2400 < observation.frequency_mhz < 7200
+            assert not network.incomplete
+
+    def test_corrupt_bss_list_does_not_read_outside() -> None:
+        assert windows.parse_bss_list(b"") == ()
+        assert windows.parse_bss_list(struct.pack("<II", 8, 5)) == ()
+        entry = bytearray(360)
+        entry[352:360] = struct.pack("<II", 360, 9999)
+        (observation,) = windows.parse_bss_list(struct.pack("<II", 370, 1) + entry + b"\x00\x00")
+        assert observation.ies == b"\x00\x00"
+
+    def test_scan_errors_have_a_solution() -> None:
+        assert "Ubicación" in windows._scan_error(5).hint
+        assert "apagado" in str(windows._scan_error(0x80342002 - 2**32))

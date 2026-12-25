@@ -1,10 +1,12 @@
 import sqlite3
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from beaconwarden.domain.models import Observation
+from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import StorageError
 from beaconwarden.storage import repository as module
 from beaconwarden.storage.repository import MIGRATIONS, Repository, Summary
@@ -82,14 +84,27 @@ def test_newer_and_corrupt_databases_are_rejected_untouched(home: Path) -> None:
 
 def test_save_scan_is_all_or_nothing(repository: Repository) -> None:
     good = Observation("aa", b"\xff\x00", 2412, -40, 17, b"\x00\x02\xff\x00")
-    repository.save_scan("lab", "ficticio", True, [good])
-    row = repository._db.execute(
-        "SELECT bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies FROM observations"
-    ).fetchone()
-    assert Observation(*row) == good
+    scan = Scan("lab", "ficticio", True, datetime(2026, 1, 1, tzinfo=UTC), (good,))
+    repository.save_scan(scan)
+    assert repository.load_scan(1) == scan
     assert repository.summary().simulated
 
     bad = replace(good, frequency_mhz="texto")  # type: ignore[arg-type]
     with pytest.raises(StorageError):
-        repository.save_scan("lab", "ficticio", True, [good, bad])
+        repository.save_scan(replace(scan, observations=(good, bad)))
     assert repository._db.execute("SELECT count(*) FROM scans").fetchone() == (1,)
+
+
+def test_history_is_listed_and_deleted_for_real(home: Path) -> None:
+    repo = Repository(home / "a.db")
+    secret = Observation("aa", b"NOMBRE-PRIVADO", 2412, -40, 17, b"")
+    first = Scan("lab", "ficticio", True, datetime(2026, 1, 1, tzinfo=UTC), (secret,))
+    repo.save_scan(first)
+    repo.save_scan(replace(first, at=datetime(2026, 1, 2, tzinfo=UTC), observations=()))
+    assert [(s.id, s.networks) for s in repo.scans()] == [(2, 0), (1, 1)]
+    repo.delete_scan(1)
+    assert [s.id for s in repo.scans()] == [2]
+    with pytest.raises(StorageError):
+        repo.load_scan(1)
+    repo.close()
+    assert b"NOMBRE-PRIVADO" not in (home / "a.db").read_bytes()

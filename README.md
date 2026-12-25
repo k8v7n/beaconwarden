@@ -4,9 +4,9 @@
 
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
-> **Estado: en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio y el
-> diagnóstico del adaptador.
-> BeaconWarden todavía no escanea redes reales: el menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> **Estado: en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
+> diagnóstico del adaptador y el descubrimiento de redes. Todavía no evalúa su seguridad: el menú
+> marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -26,6 +26,34 @@ py -3.13 -m venv .venv
 ```
 
 En el dashboard: flechas para moverse, Intro para abrir un módulo, Esc para volver y `q` para salir.
+
+## Wireless Discovery
+
+El módulo 1 muestra las redes cercanas con su señal, canal, banda, seguridad, WPS, PMF y fabricante.
+Al seleccionar una se ve todo lo que anuncia. Al abrirse solo lee la lista que Windows ya tiene.
+
+| Tecla | Acción |
+|---|---|
+| `s` | Escanear: tarda 4 segundos |
+| `o` | Observar: escanea cada 15 segundos y anota los cambios en la pestaña «Cambios» |
+| `f` | Filtrar |
+| `g` | Guardar el análisis en el historial |
+| `h` | Historial: abrir o borrar análisis |
+| `e` | Exportar a CSV las redes visibles, en la carpeta `exports` |
+
+Los filtros se combinan con espacios: `nombre:`, `bssid:`, `canal:6`, `frecuencia:5180`, `banda:5`,
+`seguridad:wpa2`, `señal:-65` (esa intensidad o más) y `fabricante:`. Una palabra suelta busca en
+nombre, BSSID, fabricante y seguridad.
+
+- Escanear hace que tu tarjeta pregunte qué redes hay, igual que al abrir el menú Wi-Fi de Windows.
+  No se conecta a ninguna.
+- Nada se guarda hasta que pulsas `g` o `e`. Los nombres y BSSID de redes ajenas pueden revelar una
+  ubicación: revisa los archivos antes de compartirlos.
+- El fabricante sale del prefijo del BSSID. Muchos equipos usan direcciones locales, que no lo
+  identifican. La lista procede del
+  [registro público del IEEE](https://standards-oui.ieee.org/oui/oui.csv) y se renueva con
+  `tools/update_oui.py`.
+- «Ya no aparece» significa que Windows no la ha visto en esa lectura, no que se haya apagado.
 
 ## Diagnóstico del adaptador
 
@@ -56,6 +84,7 @@ carpeta. Nada se envía a Internet. Para borrar los datos, elimina esa carpeta.
 |---|---|
 | `config.json` | Preferencias |
 | `beaconwarden.db` | Historial (SQLite) |
+| `exports\` | Inventarios exportados en CSV |
 | `beaconwarden.log` | Logs en JSON, uno por línea; máximo 4 archivos de 1 MB |
 
 ## Comprobaciones

@@ -28,6 +28,10 @@ OptionList > .option-list--option-highlighted, OptionList:focus > .option-list--
     background: #17395c;
     color: $foreground;
 }
+DataTable > .datatable--cursor, DataTable:focus > .datatable--cursor {
+    background: #17395c;
+    color: $foreground;
+}
 Switch > .switch--slider { color: $text-muted; background: $panel; }
 Switch.-on > .switch--slider { color: $success; }
 
@@ -42,3 +46,20 @@ Switch.-on > .switch--slider { color: $success; }
 .-narrow .split { layout: vertical; }
 .-narrow #scenarios { width: 100%; height: auto; max-height: 40%; }
 .-narrow #scenario { width: 100%; }
+
+#scan-status { padding: 0 1; color: $primary; }
+#filter { border: round $secondary; height: 3; background: $background; }
+#filter:focus { border: round $primary; }
+#filter.invalid { border: round $error; }
+#found { height: 1fr; min-height: 5; background: $background; }
+#more { height: 40%; }
+.-short #more { height: 45%; }
+#more TabPane { padding: 0 1; }
+
+HistoryScreen, ConfirmScreen { align: center middle; }
+.dialog { width: 90%; max-width: 90; height: 70%; border: round $primary; padding: 0 1; background: $surface; }
+.dialog.small { max-width: 60; height: auto; padding: 1 2; }
+.dialog DataTable { height: 1fr; }
+.hint { color: $text-muted; }
+.buttons { height: 3; margin-top: 1; }
+.buttons Button { margin-right: 2; }
