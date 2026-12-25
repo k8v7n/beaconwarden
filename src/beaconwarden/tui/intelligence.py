@@ -194,7 +194,8 @@ class CompareScreen(ModuleScreen):
         repository = cast("BeaconWardenApp", self.app).repository
         scans: list[Scan] = []
         audits: list[Audit] = []
-        for key in self._chosen:
+        # Por orden de guardado: decide si dos tienen la misma hora.
+        for key in sorted(self._chosen, key=lambda key: int(key.partition("-")[2])):
             kind, _separator, id_ = key.partition("-")
             if kind == "scan":
                 scans.append(repository.load_scan(int(id_)))

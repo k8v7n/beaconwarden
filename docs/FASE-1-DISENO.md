@@ -2,7 +2,7 @@
 
 **Autor y creador:** Kevin Alfredo
 **Fecha:** 25 de diciembre de 2026
-**Estado:** aprobado por Kevin Alfredo el 25 de diciembre de 2026.
+**Estado:** aprobado por Kevin Alfredo el 25 de diciembre de 2026. Describe el plan inicial; lo que hace la versión actual está en el [README](../README.md).
 
 ## 1. Nombre e identidad
 
@@ -48,15 +48,15 @@ La comprobación cubre PyPI, GitHub y una búsqueda web. No es una búsqueda de 
 - La animación de inicio dura menos de un segundo y se puede desactivar.
 - Los datos simulados llevan siempre la etiqueta `SIMULADO`, también en los informes.
 
-## 2. Viabilidad en tu equipo
+## 2. Viabilidad en el equipo de desarrollo
 
 Comprobado el 25 de diciembre de 2026 en modo lectura.
 
 | Elemento | Resultado | Consecuencia |
 |---|---|---|
-| Sistema | Windows 11 Home, 10.0.26300, 64 bits | Compatible |
-| Adaptador | Intel Wi-Fi 6 AX201, controlador 22.170.2.1 (2022) | 2,4 y 5 GHz. **Sin 6 GHz** |
-| Python | 3.11, 3.13.17 y 3.15; `py` abre la 3.15 | Se usará 3.13 de forma explícita |
+| Sistema | Windows 11, 64 bits | Compatible |
+| Adaptador | Intel Wi-Fi 6 AX201 | 2,4 y 5 GHz. **Sin 6 GHz** |
+| Python | 3.11, 3.13 y 3.15 | Se usará 3.13 de forma explícita |
 | Git | Instalado | Listo |
 | Npcap y TShark | No instalados | No se necesitan |
 | GitHub CLI | No instalado | Opcional, fase 7 |
@@ -66,9 +66,9 @@ Comprobado el 25 de diciembre de 2026 en modo lectura.
 
 `netsh` ofrece poca información y su salida cambia con el idioma de Windows. La alternativa es llamar a la API nativa `wlanapi.dll` mediante `ctypes`, incluido en Python. Una sonda desechable, ajena al proyecto, obtuvo **sin ser administrador**:
 
-- 8 puntos de acceso: 7 en 5 GHz, 1 en 2,4 GHz y 2 con SSID oculto.
+- Los puntos de acceso cercanos, también los de SSID oculto.
 - Los *Information Elements* (IE) en bruto de todos ellos.
-- WPS anunciado en 7 de 8, y RSN y sus bits de PMF en los 8.
+- WPS, RSN y sus bits de PMF.
 
 Con esto son viables la detección de WPS, PMF, WPA2/WPA3 y capacidades Wi-Fi 4/5/6 en Windows, sin controladores adicionales.
 
@@ -83,7 +83,7 @@ Con esto son viables la detección de WPS, PMF, WPA2/WPA3 y capacidades Wi-Fi 4/
 | Revelar SSID ocultos | Parcial | Solo si el sistema ya recibió el nombre |
 | Ver los clientes de cada red | No | Requiere modo monitor; tampoco es necesario |
 | Interferencia física | No | Requiere analizador de espectro. Se ofrece ocupación de canales, y se rotula así |
-| Uso real del canal | Parcial | Solo si el punto de acceso anuncia *BSS Load* (6 de 8 IE en la prueba) |
+| Uso real del canal | Parcial | Solo si el punto de acceso anuncia *BSS Load* |
 | Captura en modo monitor | No fiable | Depende del controlador. Se analizan archivos PCAP ya existentes |
 
 **Permiso de ubicación.** Microsoft documenta que las API Wi-Fi devuelven «acceso denegado» sin consentimiento de ubicación. El diagnóstico lo detectará e indicará la ruta de Configuración.
@@ -288,7 +288,6 @@ Esto controla qué datos entrega BeaconWarden, pero **no cumple por completo** e
 
 - **Qué se construye:** el repositorio local y su entorno, sin funciones todavía.
 - **Por qué:** para que cada módulo nazca con pruebas y control de calidad.
-- **Dónde:** `C:\Users\Kevin\Projects\beaconwarden` (propuesta).
 - **Archivos:** `pyproject.toml`, `.gitignore`, `LICENSE`, `README.md`, `src\beaconwarden\__init__.py` y una prueba mínima.
 - **Qué se ejecutará:** `py -3.13 -m venv .venv` y `.venv\Scripts\python -m pip install -e ".[dev]"`.
 - **Resultado esperado:** entorno activo y paquete instalado en modo desarrollo.

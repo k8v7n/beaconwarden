@@ -4,26 +4,35 @@
 
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
-> **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
-> diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, el
-> análisis de canales, la detección de anomalías, la seguridad de contraseñas, el
-> análisis de capturas, los plugins, la auditoría de seguridad y sus informes. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+Muestra las redes cercanas, explica qué debilidades anuncian y crea informes con evidencias. Solo observa:
+no ataca, no se conecta a redes ajenas y no envía nada a Internet.
 
-## Preparar el entorno de desarrollo (Windows 11)
+![Menú principal de BeaconWarden](docs/dashboard.png)
 
-Requiere Python 3.11 o posterior; se desarrolla con 3.13. Desde la carpeta del proyecto:
+- Funciona en la terminal de Windows 11, sin permisos de administrador ni controladores adicionales.
+- Incluye un laboratorio con redes simuladas para probarla sin tarjeta Wi-Fi.
+- En Linux funciona sin acceso al Wi-Fi: consulta [Linux](#linux).
+
+## Instalación (Windows 11)
+
+Necesitas Python 3.11 o posterior; se prueba con 3.11 y 3.13. Descarga el archivo `.whl` de la página de
+versiones del repositorio y ejecuta, en la carpeta donde lo guardaste:
 
 ```powershell
-py -3.13 -m venv .venv
-.venv\Scripts\python -m pip install -e ".[dev]"
+py -m venv beaconwarden
+beaconwarden\Scripts\python -m pip install (Get-Item beaconwarden-*.whl).FullName
+beaconwarden\Scripts\bwarden
 ```
+
+La instalación descarga las dependencias de PyPI; después, el programa funciona sin conexión. Para ver
+redes, Windows exige tener activada la ubicación.
 
 ## Uso
 
 ```powershell
-.venv\Scripts\bwarden            # abre el dashboard
-.venv\Scripts\bwarden version    # versión, autor y licencia
-.venv\Scripts\bwarden --help
+bwarden            # abre el dashboard
+bwarden version    # versión, autor y licencia
+bwarden --help
 ```
 
 En el dashboard: flechas para moverse, Intro para abrir un módulo, Esc para volver y `q` para salir.
@@ -119,8 +128,8 @@ En el laboratorio, `a` audita el escenario elegido sin guardarlo.
 ## Security Reports
 
 El módulo 9 crea el informe de una auditoría guardada en cuatro formatos con los mismos datos: HTML y PDF
-para leer, CSV para hojas de cálculo y JSON para otros programas. También se abre con `i` desde los resultados de cualquier auditoría, incluidas las del
-laboratorio, que salen marcadas como SIMULADO.
+para leer, CSV para hojas de cálculo y JSON para otros programas. También se abre con `i` desde los
+resultados de cualquier auditoría, incluidas las del laboratorio, que salen marcadas como SIMULADO.
 
 - **Los nombres de red y los BSSID se ocultan por defecto.** Cada red pasa a ser «Red 1», «Red 2»…, y
   del BSSID solo queda el prefijo del fabricante. Desactiva la opción si necesitas verlos.
@@ -255,7 +264,7 @@ debería producir una auditoría.
 
 «Guardar como análisis simulado» añade el escenario al historial, siempre marcado como `SIMULADO`.
 No se emite nada por radio. Las redes están en `src/beaconwarden/sources/scenarios.py` y se
-codifican con el formato real de las tramas 802.11, así que servirán para probar los demás módulos.
+codifican con el formato real de las tramas 802.11.
 
 ## Datos locales
 
@@ -271,7 +280,16 @@ carpeta. Nada se envía a Internet. Para borrar los datos, elimina esa carpeta.
 | `reports\` | Informes en HTML, PDF, CSV y JSON, y resúmenes de capturas |
 | `beaconwarden.log` | Logs en JSON, uno por línea; máximo 4 archivos de 1 MB |
 
-## Comprobaciones
+## Desarrollo
+
+Desde la carpeta del proyecto:
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+```
+
+Comprobaciones, que también se ejecutan en GitHub con Windows y Linux:
 
 ```powershell
 .venv\Scripts\python -m ruff check .
@@ -279,6 +297,9 @@ carpeta. Nada se envía a Internet. Para borrar los datos, elimina esa carpeta.
 .venv\Scripts\python -m mypy
 .venv\Scripts\python -m pytest
 ```
+
+El diseño y sus decisiones están en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md), y los cambios de cada
+versión, en [CHANGELOG.md](CHANGELOG.md).
 
 ## Uso autorizado
 

@@ -2,6 +2,7 @@ import _ctypes
 import json
 import os
 import shutil
+import sys
 import time
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
@@ -131,7 +132,10 @@ def test_broken_folders_do_not_hide_the_others(
         "import os; os.system('echo')",
         "import ctypes",
         "import _ctypes",
-        "import winreg; winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Software')",
+        pytest.param(
+            "import winreg; winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Software')",
+            marks=pytest.mark.skipif(sys.platform != "win32", reason="registro de Windows"),
+        ),
         "open(r'{home}/secreto.txt').read()",
         "open(r'{home}/nuevo.txt', 'w')",
         "open('main.py', 'a')",
