@@ -248,29 +248,34 @@ def changes(before: Iterable[Network], after: Iterable[Network]) -> list[str]:
     """Describe qué ha cambiado entre dos lecturas."""
     old = {n.bssid: n for n in before}
     new = {n.bssid: n for n in after}
-    lines = [_("Nueva: {n}").format(n=_label(new[b])) for b in new if b not in old]
-    lines += [_("Ya no aparece: {n}").format(n=_label(old[b])) for b in old if b not in new]
+    lines = [_("Nueva: {n}").format(n=label(new[b])) for b in new if b not in old]
+    lines += [_("Ya no aparece: {n}").format(n=label(old[b])) for b in old if b not in new]
+    return lines + [
+        _("Cambio de {field} en {n}: {a} → {b}").format(field=field, n=label(new[bssid]), a=a, b=b)
+        for bssid in new
+        if bssid in old
+        for field, a, b in differences(old[bssid], new[bssid])
+    ]
+
+
+def differences(before: Network, after: Network) -> list[tuple[str, object, object]]:
+    """Campo, valor anterior y valor actual. Un dato desconocido no cuenta como cambio."""
     fields: tuple[tuple[str, Callable[[Network], object]], ...] = (
-        (_("nombre"), lambda n: n.name),
+        (_("nombre"), lambda n: None if n.hidden else n.name),
         (_("canal"), lambda n: n.channel),
         (_("banda"), lambda n: n.band),
-        (_("seguridad"), lambda n: n.security),
+        (_("seguridad"), lambda n: None if n.security == "Desconocida" else n.security),
         ("PMF", lambda n: n.pmf),
         ("WPS", lambda n: n.wps),
     )
-    for bssid in old.keys() & new.keys():
-        for name, get in fields:
-            previous, current = get(old[bssid]), get(new[bssid])
-            if None not in (previous, current) and previous != current:
-                lines.append(
-                    _("Cambio de {field} en {n}: {a} → {b}").format(
-                        field=name, n=_label(new[bssid]), a=_show(previous), b=_show(current)
-                    )
-                )
-    return lines
+    return [
+        (name, _show(get(before)), _show(get(after)))
+        for name, get in fields
+        if None not in (get(before), get(after)) and get(before) != get(after)
+    ]
 
 
-def _label(network: Network) -> str:
+def label(network: Network) -> str:
     return f"{network.name} ({network.bssid})"
 
 

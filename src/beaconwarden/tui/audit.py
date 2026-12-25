@@ -295,13 +295,13 @@ def _result(result: Result) -> Content:
     if result.findings:
         lines.append(Content.styled(_("Hallazgos, por prioridad"), "b $primary"))
         for number, finding in enumerate(result.findings, start=1):
-            lines += _finding(number, finding)
+            lines += finding_lines(number, finding)
     else:
         lines.append(Content(_("Sin hallazgos en lo que anuncia la red.")))
     return Content("\n").join(lines)
 
 
-def _finding(number: int, finding: Finding) -> list[Content]:
+def finding_lines(number: int, finding: Finding) -> list[Content]:
     rule = finding.rule
     kind = f"{SEVERITY[rule.severity]} · {CERTAINTY[rule.certainty]}"
     rows = (

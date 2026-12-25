@@ -5,8 +5,8 @@
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
 > **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
-> diagnóstico del adaptador, el descubrimiento de redes, la auditoría de seguridad y sus informes.
-> El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, la auditoría
+> de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -55,6 +55,23 @@ nombre, BSSID, fabricante y seguridad.
   `tools/update_oui.py`.
 - «Ya no aparece» significa que Windows no la ha visto en esa lectura, no que se haya apagado.
 
+## Network Intelligence
+
+El módulo 2 trabaja solo con lo que has guardado: los análisis de Wireless Discovery y las auditorías.
+No escanea.
+
+- **Lista:** todas las redes del historial, primero las de mayor riesgo. Las reales y las simuladas no
+  se mezclan.
+- **Resumen:** qué conviene revisar, por qué, y la ficha técnica. No da nota; eso corresponde a
+  Security Audit.
+- **Evolución:** cuántas veces se vio, su señal y los cambios de nombre, canal, banda, seguridad, PMF y
+  WPS.
+- **Comparar (`c`):** elige dos análisis o dos auditorías con la barra espaciadora. Entre auditorías
+  muestra también el cambio de nota y los hallazgos nuevos o resueltos.
+
+Un dato que no se pudo leer no se presenta como un cambio ni como un problema resuelto. Que una red
+«ya no aparezca» solo significa que no se captó esa vez.
+
 ## Security Audit
 
 El módulo 3 evalúa las redes que elijas. Márcalas con la barra espaciadora, pulsa `a`, escribe un
@@ -79,7 +96,8 @@ del 50 % de los datos necesarios, no se puntúa. Los pesos son un criterio propi
 son un estándar ni una certificación**, y una nota de 100 solo indica que no hay debilidades en lo que
 la red anuncia. No evalúa, por ejemplo, la contraseña ni el firmware del router.
 
-De las redes no elegidas solo se guardan las que comparten nombre con una tuya y son más débiles.
+De las redes no elegidas solo se guardan las que comparten nombre con una tuya, porque son la
+evidencia de algunos hallazgos.
 Al abrir una auditoría antigua se vuelve a evaluar con las reglas actuales.
 
 En el laboratorio, `a` audita el escenario elegido sin guardarlo.

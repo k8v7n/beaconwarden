@@ -133,3 +133,16 @@ def test_audit_keeps_only_its_networks_and_can_be_deleted(home: Path) -> None:
         repo.load_audit(id_)
     repo.close()
     assert b"LAB-" not in (home / "a.db").read_bytes()
+
+
+def test_reopened_audit_keeps_the_evidence_of_its_findings(repository: Repository) -> None:
+    seen = tuple(ap.observe() for i in (1, 4) for ap in SCENARIOS[i].rounds[-1])
+    networks = [parse(o) for o in seen]
+    weak = networks[-1:]
+    scan = Scan("lab", "ficticio", True, datetime(2026, 1, 1, tzinfo=UTC), seen)
+    results = evaluate(weak, networks)
+    assert "same-name-weaker" in {f.rule.id for f in results[0].findings}
+    repository.save_audit(Audit("A", "Propia", scan, frozenset({weak[0].bssid})), results)
+    stored = [parse(o) for o in repository.load_audit(1).scan.observations]
+    assert evaluate(stored[-1:], stored) == results
+    assert {n.name for n in stored} == {"LAB-Oficina"}

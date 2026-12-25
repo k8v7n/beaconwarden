@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from beaconwarden.tui.audit import (
 )
 from beaconwarden.tui.discovery import DiscoveryScreen
 from beaconwarden.tui.history import ConfirmScreen, HistoryScreen
+from beaconwarden.tui.intelligence import IntelligenceScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
 from beaconwarden.tui.reports import ReportScreen, ReportsScreen
@@ -324,10 +326,10 @@ def test_audit_needs_authorization_and_is_saved(home: Path, repository: Reposito
         assert "Fuera del alcance" in text(app, "#result")
         assert "indicador sospechoso" in text(app, "#result")
 
-        # Se guardan la red autorizada y la sospechosa, no la tercera que era visible.
+        # Se guardan también las de igual nombre: son la evidencia de los hallazgos.
         audit = repository.load_audit(repository.audits()[0][0])
         assert (audit.name, audit.scope) == ("Oficina", "Mi red")
-        assert len(audit.scan.observations) == 2 and len(audit.authorized) == 1
+        assert len(audit.scan.observations) == 3 and len(audit.authorized) == 1
 
         await pilot.press("escape")
         await pilot.pause()
@@ -391,5 +393,65 @@ def test_report_from_a_saved_audit(
         assert "LAB-Caja" not in masked.read_text(encoding="utf-8")
         assert "LAB-Caja" in full.read_text(encoding="utf-8")
         assert opened == [full.with_suffix(".html").as_uri()]
+
+    drive(home, repository, check, (80, 24))
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_intelligence_history_and_comparison(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    first, second, wep = lab_scan(4, 0), lab_scan(4, 1), lab_scan(1, 0)
+    real = replace(first, simulated=False, adapter="[b]otro")
+    for scan in (first, second, real):
+        repository.save_scan(scan)
+    audit = Audit("Local [b]", "Propia", wep, frozenset({wep.observations[0].bssid}))
+    repository.save_audit(audit, evaluate_audit(audit))
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(IntelligenceScreen())
+        await pilot.pause()
+        table = app.screen.query_one("#found", DataTable)
+        # Tres de la oficina simulada, dos «reales» y la única red auditada del otro escenario.
+        assert table.row_count == 6
+        assert "Cifrado WEP" in text(app, "#summary")
+        times = {(str(r[6]), str(r[5])): r[3] for r in map(table.get_row_at, range(6))}
+        assert times[("02:00:00:05:00:01", "SIMULADO")] == "2"
+        assert times[("02:00:00:05:00:01", "real")] == "1"
+        assert "Vista 1 veces" in text(app, "#evolution")
+
+        await pilot.press("c")
+        await pilot.pause()
+        saved = app.screen.query_one("#saved-items", DataTable)
+
+        async def choose(*keys: str) -> str:
+            for key in keys:
+                saved.move_cursor(row=saved.get_row_index(key))
+                await pilot.press("space")
+                await pilot.pause()
+            return text(app, "#comparison")
+
+        # Da igual el orden en que se elijan: siempre va del más antiguo al más reciente.
+        assert "Nueva: LAB-Oficina (06:00:00:99:00:01)" in await choose("scan-2", "scan-1")
+        assert "real con uno simulado" in await choose("scan-3")
+        assert "mismo tipo" in await choose("audit-1")
+        assert "Elige otro" in await choose("audit-1")
+
+    drive(home, repository, check, size)
+
+
+def test_intelligence_without_history_or_database(home: Path, repository: Repository) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(IntelligenceScreen())
+        await pilot.pause()
+        assert "vacío" in text(app, "#scan-status")
+        await pilot.press("c")
+        await pilot.pause()
+        await pilot.press("space")
+        assert "al menos dos" in text(app, "#comparison")
+        repository.close()
+        app.push_screen(IntelligenceScreen())
+        await pilot.pause()
+        assert [n.severity for n in app._notifications] == ["error"]
 
     drive(home, repository, check, (80, 24))

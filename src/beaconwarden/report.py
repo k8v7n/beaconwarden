@@ -1,6 +1,7 @@
 """Informes de auditoría en HTML y JSON, a partir de los mismos datos."""
 
 import json
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
@@ -29,7 +30,7 @@ def build(audit: Audit, results: Iterable[Result], masked: bool, now: datetime) 
     """Datos del informe, ya listos para JSON. Con `masked` no contiene SSID ni BSSID completos."""
     results = tuple(results)
     label = _labels(results, masked)
-    networks = [_network(result, *label[result.network.bssid], label) for result in results]
+    networks = [_network(result, *label[result.network.bssid], label, masked) for result in results]
     scored = [n for n in networks if n["score"] is not None]
     findings = [f for r in results for f in r.findings]
     return {
@@ -121,7 +122,7 @@ def _labels(results: tuple[Result, ...], masked: bool) -> dict[str, tuple[str, s
 
 
 def _network(
-    result: Result, name: str, bssid: str, label: dict[str, tuple[str, str]]
+    result: Result, name: str, bssid: str, label: dict[str, tuple[str, str]], masked: bool
 ) -> dict[str, Any]:
     network, score = result.network, result.score
     return {
@@ -145,7 +146,7 @@ def _network(
                 "severity": f.rule.severity,
                 "certainty": f.rule.certainty,
                 "description": f.rule.description,
-                "evidence": _replace_bssids(f.evidence, label),
+                "evidence": _mask_bssids(f.evidence, label) if masked else f.evidence,
                 "impact": f.rule.impact,
                 "recommendation": f.rule.recommendation,
                 "reference": f.rule.reference,
@@ -155,10 +156,11 @@ def _network(
     }
 
 
-def _replace_bssids(text: str, label: dict[str, tuple[str, str]]) -> str:
+def _mask_bssids(text: str, label: dict[str, tuple[str, str]]) -> str:
     for bssid, (_name, shown) in label.items():
         text = text.replace(bssid, shown)
-    return text
+    # La evidencia puede citar redes que no están en el informe.
+    return re.sub(r"((?:[0-9A-F]{2}:){3})(?:[0-9A-F]{2}:){2}[0-9A-F]{2}", r"\1••:••:••", text)
 
 
 def _recommendations(

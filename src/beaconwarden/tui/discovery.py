@@ -147,7 +147,7 @@ class DiscoveryScreen(ModuleScreen):
         selected = self._selected()
         network = next((n for n in self._visible if n.bssid == selected), None)
         self.query_one("#detail", Static).update(
-            _detail(network) if network else Content(_("Ninguna red que mostrar."))
+            network_detail(network) if network else Content(_("Ninguna red que mostrar."))
         )
 
     def _status(self, message: str) -> None:
@@ -277,7 +277,7 @@ def _cells(n: Network) -> tuple[str, ...]:
     )  # fmt: skip
 
 
-def _detail(n: Network) -> Content:
+def network_detail(n: Network) -> Content:
     not_announced = _("no lo anuncia")
     rows = (
         ("SSID", n.name),

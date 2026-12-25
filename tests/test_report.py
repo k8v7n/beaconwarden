@@ -100,3 +100,15 @@ def test_unwritable_folder(home: Path) -> None:
     (home / "archivo").touch()
     with pytest.raises(StorageError):
         report.write(make(0), home / "archivo")
+
+
+def test_masking_also_covers_networks_that_were_not_chosen() -> None:
+    seen = tuple(ap.observe() for ap in SCENARIOS[4].rounds[-1])
+    networks = [parse(o) for o in seen]
+    weak = [n for n in networks if n.security == "Abierta"]
+    audit = Audit(
+        "A", "Red propia", Scan("lab", "f", True, NOW, seen), frozenset(n.bssid for n in weak)
+    )
+    data = json.dumps(report.build(audit, evaluate(weak, networks), True, NOW), ensure_ascii=False)
+    assert "same-name-weaker" in data and "02:00:00:••:••:••" in data
+    assert not [n.bssid for n in networks if n.bssid in data]

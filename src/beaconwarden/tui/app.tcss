@@ -64,8 +64,12 @@ HistoryScreen, ConfirmScreen, AuthorizationScreen, ReportScreen { align: center 
 .buttons { height: 3; margin-top: 1; }
 .buttons Button { margin-right: 2; }
 
+#saved-items { height: 45%; margin-top: 1; background: $background; }
+#comparison-box { height: 1fr; border: round $secondary; padding: 0 1; }
+#comparison-box:focus { border: round $primary; }
+
 #audit-status { padding: 0 1; color: $primary; }
-AuditScreen .hint, ResultsScreen .hint, ReportsScreen .hint { padding: 0 1; }
+AuditScreen .hint, ResultsScreen .hint, ReportsScreen .hint, CompareScreen .hint { padding: 0 1; }
 #audits { height: auto; max-height: 1fr; margin: 1 0; background: $background; }
 #report-result { height: auto; margin-top: 1; color: $primary; }
 ReportScreen .dialog { max-width: 76; max-height: 100%; }

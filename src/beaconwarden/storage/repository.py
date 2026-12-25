@@ -113,11 +113,17 @@ class Repository:
         return scan_id
 
     def save_audit(self, audit: Audit, results: Iterable[Result]) -> None:
-        """Guarda las redes auditadas y los hallazgos; el resto de redes visibles se descarta."""
+        """Guarda las redes auditadas, las que comparten nombre con ellas y los hallazgos.
+
+        Las de igual nombre son la evidencia de algunos hallazgos. El resto se descarta.
+        """
         results = tuple(results)
-        kept = {r.network.bssid for r in results}
+        names = {r.network.observation.ssid for r in results if not r.network.hidden}
         scan = replace(
-            audit.scan, observations=tuple(o for o in audit.scan.observations if o.bssid in kept)
+            audit.scan,
+            observations=tuple(
+                o for o in audit.scan.observations if o.bssid in audit.authorized or o.ssid in names
+            ),
         )
         now = datetime.now(UTC).isoformat()
         try:
@@ -210,6 +216,21 @@ class Repository:
         return [
             StoredScan(id_, datetime.fromisoformat(at), adapter, bool(simulated), networks)
             for id_, at, adapter, simulated, networks in rows
+        ]
+
+    def observations(self) -> list[tuple[datetime, bool, Observation]]:
+        """Todo lo observado, también en auditorías, de lo más antiguo a lo más reciente."""
+        try:
+            rows = self._db.execute(
+                "SELECT started_at, simulated, bssid, ssid, frequency_mhz, rssi_dbm,"
+                " capabilities, ies FROM observations"
+                " JOIN scans ON scans.id = scan_id ORDER BY started_at, observations.id"
+            ).fetchall()
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede leer el historial.")) from error
+        return [
+            (datetime.fromisoformat(at), bool(simulated), Observation(*row))
+            for at, simulated, *row in rows
         ]
 
     def load_scan(self, scan_id: int) -> Scan:
