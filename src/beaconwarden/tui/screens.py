@@ -4,11 +4,12 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
+from pydantic import ValidationError
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.content import Content
 from textual.screen import Screen
-from textual.widgets import Button, Footer, Label, Select, Static, Switch
+from textual.widgets import Button, Footer, Input, Label, Select, Static, Switch
 
 from beaconwarden import __author__, __license__, __version__, config
 from beaconwarden.errors import ConfigError
@@ -40,6 +41,13 @@ class SettingsScreen(ModuleScreen):
                     allow_blank=False,
                     id="log-level",
                 )
+            with Horizontal(classes="field"):
+                yield Label(_("Carpeta de informes"))
+                yield Input(
+                    app.config.reports_dir,
+                    placeholder=str(app.config_path.parent / "reports"),
+                    id="reports-dir",
+                )
             yield Button(_("Guardar"), variant="primary", id="save")
             yield Static(
                 Content.from_markup(
@@ -52,12 +60,22 @@ class SettingsScreen(ModuleScreen):
 
     def on_button_pressed(self) -> None:
         app = cast("BeaconWardenApp", self.app)
-        new = config.Config.model_validate(
-            {
-                "animation": self.query_one("#animation", Switch).value,
-                "log_level": self.query_one("#log-level", Select).value,
-            }
-        )
+        try:
+            new = config.Config.model_validate(
+                {
+                    "animation": self.query_one("#animation", Switch).value,
+                    "log_level": self.query_one("#log-level", Select).value,
+                    "reports_dir": self.query_one("#reports-dir", Input).value,
+                }
+            )
+        except ValidationError:
+            self.notify(
+                _("La carpeta de informes debe ser una ruta completa, como C:\\Informes."),
+                title="Error",
+                severity="error",
+                markup=False,
+            )
+            return
         try:
             config.save(new, app.config_path)
         except ConfigError as error:

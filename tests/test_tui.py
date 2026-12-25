@@ -10,17 +10,24 @@ from textual.widgets import Button, DataTable, Input, OptionList, Static, Switch
 
 from beaconwarden import config
 from beaconwarden.domain.adapters import Adapter
+from beaconwarden.domain.audit import Audit
 from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import SourceError
 from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
 from beaconwarden.tui.adapters import AdaptersScreen
 from beaconwarden.tui.app import BeaconWardenApp, Dashboard
-from beaconwarden.tui.audit import AuditScreen, AuthorizationScreen, ResultsScreen
+from beaconwarden.tui.audit import (
+    AuditScreen,
+    AuthorizationScreen,
+    ResultsScreen,
+    evaluate_audit,
+)
 from beaconwarden.tui.discovery import DiscoveryScreen
 from beaconwarden.tui.history import ConfirmScreen, HistoryScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
+from beaconwarden.tui.reports import ReportScreen, ReportsScreen
 from beaconwarden.tui.screens import SettingsScreen
 from tests.test_adapters import ADAPTER
 from tests.test_repository import SCANS
@@ -99,10 +106,17 @@ def test_settings_are_saved_and_applied(home: Path, repository: Repository) -> N
         app.push_screen(SettingsScreen())
         await pilot.pause()
         app.screen.query_one("#animation", Switch).value = True
-        await pilot.click("#save")
+        folder = app.screen.query_one("#reports-dir", Input)
+        folder.value = "relativa"
+        app.screen.query_one("#save", Button).press()
+        await pilot.pause()
+        assert not app.config.animation
+        folder.value = str(home / "mis informes")
+        app.screen.query_one("#save", Button).press()
         await pilot.pause()
         assert app.config.animation and app.animation_level == "full"
         assert config.load(home / "config.json").animation
+        assert app.reports_folder() == home / "mis informes"
 
     drive(home, repository, check, (120, 40))
 
@@ -343,3 +357,39 @@ def test_every_laboratory_scenario_can_be_audited(home: Path, repository: Reposi
         assert repository.audits() == []
 
     drive(home, repository, check, (130, 40))
+
+
+def test_report_from_a_saved_audit(
+    home: Path, repository: Repository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[str] = []
+
+    def fake_open(url: str) -> bool:
+        opened.append(url)
+        return True
+
+    monkeypatch.setattr("webbrowser.open", fake_open)
+    scan = lab_scan(1, 0)
+    authorized = frozenset(o.bssid for o in scan.observations)
+    audit = Audit("Local [b]", "Red propia", scan, authorized)
+    repository.save_audit(audit, evaluate_audit(audit))
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(ReportsScreen())
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, ReportScreen)
+        app.screen.query_one("#create", Button).press()
+        await pilot.pause()
+        app.screen.query_one("#masked", Switch).value = False
+        app.screen.query_one("#create", Button).press()
+        await pilot.pause()
+        app.screen.query_one("#open", Button).press()
+        await pilot.pause()
+        masked, full = sorted((home / "reports").glob("*.json"), key=lambda p: p.stat().st_mtime_ns)
+        assert "LAB-Caja" not in masked.read_text(encoding="utf-8")
+        assert "LAB-Caja" in full.read_text(encoding="utf-8")
+        assert opened == [full.with_suffix(".html").as_uri()]
+
+    drive(home, repository, check, (80, 24))

@@ -19,6 +19,7 @@ from beaconwarden.errors import BeaconWardenError, StorageError
 from beaconwarden.i18n import _
 from beaconwarden.tui.discovery import read_networks
 from beaconwarden.tui.history import HistoryScreen, notify_error
+from beaconwarden.tui.reports import ReportScreen
 from beaconwarden.tui.screens import ModuleScreen
 
 if TYPE_CHECKING:
@@ -207,12 +208,18 @@ class AuthorizationScreen(ModalScreen[tuple[str, str] | None]):
             self.dismiss((name, scope))
 
 
+def evaluate_audit(audit: Audit) -> tuple[Result, ...]:
+    networks = read_networks(audit.scan)
+    return evaluate([n for n in networks if n.bssid in audit.authorized], networks)
+
+
 class ResultsScreen(ModuleScreen):
+    BINDINGS = [("i", "report", _("Informe"))]
+
     def __init__(self, audit: Audit) -> None:
         super().__init__()
         self._audit = audit
-        networks = read_networks(audit.scan)
-        self.results = evaluate([n for n in networks if n.bssid in audit.authorized], networks)
+        self.results = evaluate_audit(audit)
 
     def compose(self) -> ComposeResult:
         audit = self._audit
@@ -242,6 +249,9 @@ class ResultsScreen(ModuleScreen):
                 Text(result.network.name),
                 str(len(result.findings)),
             )
+
+    def action_report(self) -> None:
+        self.app.push_screen(ReportScreen(self._audit, self.results))
 
     @on(DataTable.RowHighlighted)
     def _show(self, event: DataTable.RowHighlighted) -> None:

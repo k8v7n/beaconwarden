@@ -17,7 +17,14 @@ def test_first_load_creates_file_and_changes_persist(home: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "raw", [b"{", b'{"log_level": "RUIDOSO"}', b'{"animacion": true}', b"\xff\xfe"]
+    "raw",
+    [
+        b"{",
+        b'{"log_level": "RUIDOSO"}',
+        b'{"animacion": true}',
+        b'{"reports_dir": "x"}',
+        b"\xff\xfe",
+    ],
 )
 def test_invalid_file_is_reported_and_kept(home: Path, raw: bytes) -> None:
     path = home / "config.json"

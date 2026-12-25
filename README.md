@@ -4,9 +4,9 @@
 
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
-> **Estado: en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
-> diagnóstico del adaptador, el descubrimiento de redes y la auditoría de seguridad. Todavía no
-> genera informes: el menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
+> diagnóstico del adaptador, el descubrimiento de redes, la auditoría de seguridad y sus informes.
+> El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -84,6 +84,20 @@ Al abrir una auditoría antigua se vuelve a evaluar con las reglas actuales.
 
 En el laboratorio, `a` audita el escenario elegido sin guardarlo.
 
+## Security Reports
+
+El módulo 9 crea el informe de una auditoría guardada: un HTML para leer y un JSON con los mismos
+datos. También se abre con `i` desde los resultados de cualquier auditoría, incluidas las del
+laboratorio, que salen marcadas como SIMULADO.
+
+- **Los nombres de red y los BSSID se ocultan por defecto.** Cada red pasa a ser «Red 1», «Red 2»…, y
+  del BSSID solo queda el prefijo del fabricante. Desactiva la opción si necesitas verlos.
+- El nombre y el alcance de la auditoría aparecen siempre, tal como los escribiste. También el
+  fabricante, el canal, la señal, el modelo del adaptador y la versión de Windows.
+- Los archivos van a la carpeta `reports`, o a la que elijas en Configuration, y nunca se sobrescriben.
+- El HTML es un solo archivo, sin JavaScript ni recursos externos. Para obtener un PDF, imprímelo
+  desde el navegador.
+
 ## Diagnóstico del adaptador
 
 El módulo 8 muestra modelo, fabricante, MAC, controlador, bandas y estándares de cada tarjeta Wi-Fi,
@@ -114,6 +128,7 @@ carpeta. Nada se envía a Internet. Para borrar los datos, elimina esa carpeta.
 | `config.json` | Preferencias |
 | `beaconwarden.db` | Historial (SQLite) |
 | `exports\` | Inventarios exportados en CSV |
+| `reports\` | Informes en HTML y JSON |
 | `beaconwarden.log` | Logs en JSON, uno por línea; máximo 4 archivos de 1 MB |
 
 ## Comprobaciones

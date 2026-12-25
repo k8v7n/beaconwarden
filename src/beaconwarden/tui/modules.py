@@ -9,6 +9,7 @@ from beaconwarden.tui.adapters import AdaptersScreen
 from beaconwarden.tui.audit import AuditScreen
 from beaconwarden.tui.discovery import DiscoveryScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
+from beaconwarden.tui.reports import ReportsScreen
 from beaconwarden.tui.screens import AboutScreen, HelpScreen, SettingsScreen
 
 
@@ -28,7 +29,7 @@ MODULES = (
     Module("Network Anomaly Detection", _("Cambios y redes sospechosas")),
     Module("Packet Analysis", _("Análisis de capturas PCAP")),
     Module("Device & Adapter Information", _("Diagnóstico del adaptador Wi-Fi"), AdaptersScreen),
-    Module("Security Reports", _("Informes de auditoría")),
+    Module("Security Reports", _("Informes de auditoría"), ReportsScreen),
     Module("Laboratory", _("Escenarios simulados para aprender"), LaboratoryScreen),
     Module("Configuration", _("Preferencias de BeaconWarden"), SettingsScreen),
     Module("Plugin Manager", _("Extensiones")),

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 from platformdirs import user_data_path
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from beaconwarden.errors import ConfigError, StorageError
 from beaconwarden.i18n import _
@@ -18,6 +18,15 @@ class Config(BaseModel):
 
     animation: bool = True
     log_level: LogLevel = "INFO"
+    reports_dir: str = ""  # Vacío: carpeta «reports» junto al resto de datos.
+
+    @field_validator("reports_dir")
+    @classmethod
+    def _absolute(cls, value: str) -> str:
+        value = value.strip().strip('"')
+        if value and not Path(value).is_absolute():
+            raise ValueError(_("la carpeta de informes debe ser una ruta completa"))
+        return value
 
 
 def data_dir() -> Path:

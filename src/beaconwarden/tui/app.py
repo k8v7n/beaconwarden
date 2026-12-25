@@ -179,6 +179,10 @@ class BeaconWardenApp(App[None]):
         self.animation_level = "full" if config.animation else "none"
         logging.getLogger("beaconwarden").setLevel(config.log_level)
 
+    def reports_folder(self) -> Path:
+        custom = self.config.reports_dir
+        return Path(custom) if custom else self.config_path.parent / "reports"
+
     def on_mount(self) -> None:
         self.push_screen(Dashboard())
 
