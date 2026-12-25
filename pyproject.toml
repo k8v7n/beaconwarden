@@ -13,11 +13,16 @@ license-files = ["LICENSE"]
 authors = [{ name = "Kevin Alfredo" }]
 dependencies = [
     "jinja2>=3.1,<4",
+    "platformdirs>=4.16,<5",
     "pydantic>=2.14,<3",
     "rich>=15,<16",
     "textual>=8.2,<9",
     "typer>=0.29,<1",
 ]
+
+[project.scripts]
+beaconwarden = "beaconwarden.cli:main"
+bwarden = "beaconwarden.cli:main"
 
 [project.optional-dependencies]
 dev = [

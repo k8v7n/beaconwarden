@@ -1,0 +1,33 @@
+"""Los módulos del menú principal, en orden."""
+
+from dataclasses import dataclass
+
+from textual.screen import Screen
+
+from beaconwarden.i18n import _
+from beaconwarden.tui.screens import AboutScreen, HelpScreen, SettingsScreen
+
+
+@dataclass(frozen=True)
+class Module:
+    name: str
+    description: str
+    screen: type[Screen[None]] | None = None  # None: todavía sin implementar.
+
+
+MODULES = (
+    Module("Wireless Discovery", _("Descubrimiento e inventario de redes")),
+    Module("Network Intelligence", _("Comparación e historial de redes")),
+    Module("Security Audit", _("Auditoría de seguridad y puntuación")),
+    Module("Password Security", _("Evaluación y generación de contraseñas")),
+    Module("Radio Frequency Analysis", _("Ocupación de canales y cobertura")),
+    Module("Network Anomaly Detection", _("Cambios y redes sospechosas")),
+    Module("Packet Analysis", _("Análisis de capturas PCAP")),
+    Module("Device & Adapter Information", _("Diagnóstico del adaptador Wi-Fi")),
+    Module("Security Reports", _("Informes de auditoría")),
+    Module("Laboratory", _("Escenarios simulados para aprender")),
+    Module("Configuration", _("Preferencias de BeaconWarden"), SettingsScreen),
+    Module("Plugin Manager", _("Extensiones")),
+    Module("Help & Documentation", _("Teclas y uso autorizado"), HelpScreen),
+    Module("About Kevin Alfredo", _("Autor, versión y licencia"), AboutScreen),
+)

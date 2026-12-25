@@ -4,8 +4,9 @@
 
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
-> **Estado: en desarrollo.** El entorno está preparado, pero todavía no hay ninguna función
-> disponible. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> **Estado: en desarrollo.** El núcleo funciona: dashboard, configuración, logs y base de datos.
+> Los módulos de análisis Wi-Fi todavía no están implementados y el menú los marca como
+> «pendiente». El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -15,6 +16,27 @@ Requiere Python 3.11 o posterior; se desarrolla con 3.13. Desde la carpeta del p
 py -3.13 -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 ```
+
+## Uso
+
+```powershell
+.venv\Scripts\bwarden            # abre el dashboard
+.venv\Scripts\bwarden version    # versión, autor y licencia
+.venv\Scripts\bwarden --help
+```
+
+En el dashboard: flechas para moverse, Intro para abrir un módulo, Esc para volver y `q` para salir.
+
+## Datos locales
+
+Todo se guarda en `%LOCALAPPDATA%\BeaconWarden`; la variable `BEACONWARDEN_HOME` permite usar otra
+carpeta. Nada se envía a Internet. Para borrar los datos, elimina esa carpeta.
+
+| Archivo | Contenido |
+|---|---|
+| `config.json` | Preferencias |
+| `beaconwarden.db` | Historial (SQLite) |
+| `beaconwarden.log` | Logs en JSON, uno por línea; máximo 4 archivos de 1 MB |
 
 ## Comprobaciones
 

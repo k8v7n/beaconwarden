@@ -167,6 +167,7 @@ Versiones y licencias consultadas en PyPI el 25 de diciembre de 2026.
 | Rich 15 | **Sí** | Salida de los comandos; Textual ya lo usa |
 | Typer 0.29 | **Sí** | Comandos y ayuda |
 | Pydantic 2.14 | **Sí**, en las fronteras | Configuración, manifiestos y JSON importado |
+| platformdirs 4.16 | **Sí**, añadido en la fase 3 | Carpeta de datos correcta en Windows y Linux; Textual ya lo instalaba |
 | Jinja2 3.1 | **Sí** | Informes HTML con autoescape |
 | `ctypes`, `sqlite3`, `logging` | **Sí** | Biblioteca estándar |
 | pytest, Ruff, Mypy | **Sí**, solo desarrollo | Calidad |

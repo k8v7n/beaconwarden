@@ -1,0 +1,78 @@
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from beaconwarden.errors import StorageError
+from beaconwarden.storage import repository as module
+from beaconwarden.storage.repository import MIGRATIONS, Repository, Summary
+
+SCANS = """
+INSERT INTO audits VALUES (1, 'Casa', 'Red propia', '2026-01-01', '2026-01-01');
+INSERT INTO scans VALUES (1, 1, 'lab', 'ficticio', 1, '2026-01-01T10:00:00+00:00');
+INSERT INTO scans VALUES (2, 1, 'lab', 'ficticio', 1, '2026-01-02T10:00:00+00:00');
+INSERT INTO observations VALUES (1, 1, 'aa', x'00', 2412, -40, 0, x'');
+INSERT INTO observations VALUES (2, 2, 'aa', x'00', 2412, -40, 0, x'');
+INSERT INTO observations VALUES (3, 2, 'aa', x'00', 2412, -41, 0, x'');
+INSERT INTO observations VALUES (4, 2, 'bb', x'ff', 5180, -60, 0, x'');
+INSERT INTO findings VALUES (1, 1, 'aa', 'wep', 'critical', 'confirmed', 'e', 'r');
+INSERT INTO findings VALUES (2, 2, 'aa', 'wps', 'medium', 'weak', 'e', 'r');
+INSERT INTO findings VALUES (3, 2, 'bb', 'ie', 'info', 'insufficient', 'e', 'r');
+"""
+
+
+def test_empty_summary(repository: Repository) -> None:
+    assert repository.summary() == Summary()
+
+
+def test_summary_only_covers_latest_scan(repository: Repository) -> None:
+    repository._db.executescript(SCANS)
+    summary = repository.summary()
+    assert summary.last_scan is not None and summary.last_scan.day == 2
+    assert summary.simulated
+    assert summary.networks == 2
+    assert summary.alerts == {"medium": 1}
+
+
+def test_deleting_audit_removes_its_data(repository: Repository) -> None:
+    repository._db.executescript(SCANS)
+    repository._db.execute("DELETE FROM audits")
+    for table in ("scans", "observations", "findings"):
+        assert repository._db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)  # noqa: S608
+
+
+def test_reopening_keeps_data(home: Path) -> None:
+    first = Repository(home / "a.db")
+    first._db.executescript(SCANS)
+    first.close()
+    second = Repository(home / "a.db")
+    assert second.summary().networks == 2
+    second.close()
+
+
+def test_failed_migration_changes_nothing(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = home / "a.db"
+    Repository(path).close()
+    bad = home / "002_mala.sql"
+    bad.write_text("CREATE TABLE nueva (id INTEGER); INSERT INTO inexistente VALUES (1);")
+    monkeypatch.setattr(module, "MIGRATIONS", [*MIGRATIONS, bad])
+    with pytest.raises(StorageError):
+        Repository(path)
+    db = sqlite3.connect(path)
+    assert db.execute("PRAGMA user_version").fetchone() == (1,)
+    assert db.execute("SELECT count(*) FROM sqlite_master WHERE name = 'nueva'").fetchone() == (0,)
+    db.close()
+
+
+def test_newer_and_corrupt_databases_are_rejected_untouched(home: Path) -> None:
+    newer = home / "newer.db"
+    db = sqlite3.connect(newer)
+    db.execute("PRAGMA user_version = 999")
+    db.close()
+    corrupt = home / "corrupt.db"
+    corrupt.write_bytes(b"esto no es SQLite" * 100)
+    for path in (newer, corrupt):
+        before = path.read_bytes()
+        with pytest.raises(StorageError):
+            Repository(path)
+        assert path.read_bytes() == before
