@@ -4,7 +4,8 @@
 
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
-> **Estado: en desarrollo.** Funcionan el dashboard, la configuración y el laboratorio.
+> **Estado: en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio y el
+> diagnóstico del adaptador.
 > BeaconWarden todavía no escanea redes reales: el menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
@@ -25,6 +26,15 @@ py -3.13 -m venv .venv
 ```
 
 En el dashboard: flechas para moverse, Intro para abrir un módulo, Esc para volver y `q` para salir.
+
+## Diagnóstico del adaptador
+
+El módulo 8 muestra modelo, fabricante, MAC, controlador, bandas y estándares de cada tarjeta Wi-Fi,
+y explica qué funciones admite tu equipo y por qué otras no. No necesita ser administrador, no inicia
+escaneos y no guarda nada. Pulsa `r` para actualizar. Por ahora solo funciona en Windows.
+
+Si Windows deniega el acceso, activa la ubicación y el acceso de las aplicaciones de escritorio en
+**Configuración > Privacidad y seguridad > Ubicación**.
 
 ## Laboratorio
 

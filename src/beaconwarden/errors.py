@@ -13,3 +13,7 @@ class ConfigError(BeaconWardenError):
 
 class StorageError(BeaconWardenError):
     """La base de datos o la carpeta de datos no están disponibles."""
+
+
+class SourceError(BeaconWardenError):
+    """El sistema no permite consultar el hardware Wi-Fi."""

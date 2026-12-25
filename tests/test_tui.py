@@ -8,20 +8,32 @@ from textual.pilot import Pilot
 from textual.widgets import Button, DataTable, OptionList, Static, Switch
 
 from beaconwarden import config
+from beaconwarden.domain.adapters import Adapter
+from beaconwarden.errors import SourceError
 from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
+from beaconwarden.tui.adapters import AdaptersScreen
 from beaconwarden.tui.app import BeaconWardenApp, Dashboard
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
 from beaconwarden.tui.screens import SettingsScreen
+from tests.test_adapters import ADAPTER
 from tests.test_repository import SCANS
 
 Check = Callable[[BeaconWardenApp, Pilot[Any]], Awaitable[None]]
 
 
-def drive(home: Path, repository: Repository, check: Check, size: tuple[int, int]) -> None:
+def drive(
+    home: Path,
+    repository: Repository,
+    check: Check,
+    size: tuple[int, int],
+    adapters: Callable[[], list[Adapter]] = lambda: [ADAPTER],
+) -> None:
     async def main() -> None:
-        app = BeaconWardenApp(config.Config(animation=False), home / "config.json", repository)
+        app = BeaconWardenApp(
+            config.Config(animation=False), home / "config.json", repository, adapters
+        )
         async with app.run_test(size=size) as pilot:
             await pilot.pause()
             await check(app, pilot)
@@ -136,3 +148,37 @@ def test_laboratory_reports_storage_failure(home: Path, repository: Repository) 
         assert [n.severity for n in app._notifications] == ["error"]
 
     drive(home, repository, check, (120, 40))
+
+
+def no_wifi() -> list[Adapter]:
+    raise SourceError("Servicio detenido.", "Inícialo.")
+
+
+@pytest.mark.parametrize(
+    ("adapters", "dashboard", "module"),
+    [
+        (lambda: [ADAPTER], "Adaptador de prueba (conectado)", "✖ no disponible  Banda de 6 GHz"),
+        (lambda: [], "ninguno", "No se ha encontrado"),
+        (no_wifi, "Servicio detenido.", "Inícialo."),
+    ],
+)
+def test_adapter_information(
+    home: Path,
+    repository: Repository,
+    adapters: Callable[[], list[Adapter]],
+    dashboard: str,
+    module: str,
+) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert dashboard in text(app, "#system")
+        app.push_screen(AdaptersScreen())
+        await pilot.pause()
+        await pilot.press("r")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        cards = "\n".join(str(card.render()) for card in app.screen.query(".card").results(Static))
+        assert module in cards and "Leyendo" not in cards
+
+    drive(home, repository, check, (100, 40), adapters)

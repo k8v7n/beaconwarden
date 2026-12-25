@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from textual.screen import Screen
 
 from beaconwarden.i18n import _
+from beaconwarden.tui.adapters import AdaptersScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.screens import AboutScreen, HelpScreen, SettingsScreen
 
@@ -24,7 +25,7 @@ MODULES = (
     Module("Radio Frequency Analysis", _("Ocupación de canales y cobertura")),
     Module("Network Anomaly Detection", _("Cambios y redes sospechosas")),
     Module("Packet Analysis", _("Análisis de capturas PCAP")),
-    Module("Device & Adapter Information", _("Diagnóstico del adaptador Wi-Fi")),
+    Module("Device & Adapter Information", _("Diagnóstico del adaptador Wi-Fi"), AdaptersScreen),
     Module("Security Reports", _("Informes de auditoría")),
     Module("Laboratory", _("Escenarios simulados para aprender"), LaboratoryScreen),
     Module("Configuration", _("Preferencias de BeaconWarden"), SettingsScreen),

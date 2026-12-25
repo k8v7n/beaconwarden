@@ -11,6 +11,7 @@ from rich.text import Text
 from beaconwarden import __author__, __license__, __version__, config, log
 from beaconwarden.errors import BeaconWardenError
 from beaconwarden.i18n import _
+from beaconwarden.sources import list_adapters
 from beaconwarden.storage.repository import Repository
 
 app = typer.Typer(
@@ -49,7 +50,7 @@ def _run_dashboard() -> None:
     logger = logging.getLogger(__name__)
     logger.info("Inicio", extra={"version": __version__})
     try:
-        tui = BeaconWardenApp(settings, config_path, repository)
+        tui = BeaconWardenApp(settings, config_path, repository, list_adapters)
         tui.run()
     finally:
         repository.close()

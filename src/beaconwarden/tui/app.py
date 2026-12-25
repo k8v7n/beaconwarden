@@ -1,9 +1,11 @@
 """Aplicación principal y dashboard."""
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
+from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.content import Content
@@ -11,12 +13,15 @@ from textual.screen import Screen
 from textual.theme import Theme
 from textual.widgets import Footer, OptionList, Static
 from textual.widgets.option_list import Option
+from textual.worker import get_current_worker
 
 from beaconwarden import __author__, __version__, system
 from beaconwarden.config import Config
-from beaconwarden.errors import StorageError
+from beaconwarden.domain.adapters import Adapter
+from beaconwarden.errors import SourceError, StorageError
 from beaconwarden.i18n import _
 from beaconwarden.storage.repository import Repository, Summary
+from beaconwarden.tui.adapters import STATE
 from beaconwarden.tui.modules import MODULES
 
 LOGO = r"""
@@ -77,20 +82,36 @@ class Dashboard(Screen[None]):
                     yield panel
         yield Footer()
 
-    def on_mount(self) -> None:
+    def _show_system(self, adapter: str) -> None:
         self.query_one("#system", Static).update(
             _rows(
                 (_("Sistema"), system.os_name()),
                 (_("Permisos"), _("administrador") if system.is_admin() else _("usuario estándar")),
-                (_("Adaptador"), _("pendiente (módulo 8)")),
+                (_("Adaptador"), adapter),
             )
         )
+
+    @work(thread=True, exclusive=True)
+    def _load_adapters(self) -> None:
+        try:
+            adapters = self._app.adapters()
+        except SourceError as error:
+            logging.getLogger(__name__).exception("No se pudieron leer los adaptadores")
+            text = str(error)
+        else:
+            text = ", ".join(f"{a.model} ({STATE[a.state]})" for a in adapters) or _("ninguno")
+        if not get_current_worker().is_cancelled:
+            self.app.call_from_thread(self._show_system, text)
+
+    def on_mount(self) -> None:
+        self._show_system(_("consultando…"))
         banner = self.query_one("#banner")
         banner.styles.opacity = 0.0
         banner.styles.animate("opacity", 1.0, duration=0.6)
 
     def on_screen_resume(self) -> None:
         """Al volver de un módulo puede haber datos nuevos."""
+        self._load_adapters()
         try:
             summary = self._app.repository.summary()
         except StorageError as error:
@@ -135,8 +156,15 @@ class BeaconWardenApp(App[None]):
     HORIZONTAL_BREAKPOINTS = [(0, "-narrow"), (90, "-wide")]
     VERTICAL_BREAKPOINTS = [(0, "-short"), (28, "-tall")]
 
-    def __init__(self, config: Config, config_path: Path, repository: Repository) -> None:
+    def __init__(
+        self,
+        config: Config,
+        config_path: Path,
+        repository: Repository,
+        adapters: Callable[[], list[Adapter]],
+    ) -> None:
         super().__init__()
+        self.adapters = adapters
         self.config_path = config_path
         self.repository = repository
         self.register_theme(THEME)
