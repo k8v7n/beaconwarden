@@ -26,7 +26,7 @@ def networks_csv(networks: Iterable[Network], folder: Path, simulated: bool) -> 
             for n in networks:
                 writer.writerow(
                     (
-                        _safe(n.name), n.bssid, _safe(n.vendor), n.band, n.channel,
+                        safe(n.name), n.bssid, safe(n.vendor), n.band, n.channel,
                         n.observation.frequency_mhz, n.rssi, n.security, n.pmf or "?",
                         "?" if n.wps is None else _("sí") if n.wps else _("no"), n.wifi or "",
                         _("SIMULADO") if simulated else _("real"),
@@ -37,6 +37,6 @@ def networks_csv(networks: Iterable[Network], folder: Path, simulated: bool) -> 
     return path
 
 
-def _safe(text: str) -> str:
+def safe(text: str) -> str:
     """Un SSID como «=1+1» no debe ejecutarse como fórmula al abrir el archivo."""
     return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text

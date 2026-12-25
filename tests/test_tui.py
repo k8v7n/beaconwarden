@@ -13,7 +13,7 @@ from beaconwarden import config, log
 from beaconwarden.domain.adapters import Adapter
 from beaconwarden.domain.audit import Audit
 from beaconwarden.domain.networks import Scan
-from beaconwarden.errors import SourceError
+from beaconwarden.errors import SourceError, StorageError
 from beaconwarden.sources.sample_capture import sample
 from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
@@ -323,9 +323,7 @@ def test_audit_needs_authorization_and_is_saved(home: Path, repository: Reposito
         app.screen.query_one("#start", Button).press()
         await pilot.pause()
 
-        assert isinstance(app.screen, ResultsScreen)
-        results = app.screen.query_one("#results", DataTable)
-        assert results.row_count == 2
+        await results_ready(app, pilot)
         assert "100/100" in text(app, "#result")
         await pilot.press("down")
         await pilot.pause()
@@ -343,8 +341,17 @@ def test_audit_needs_authorization_and_is_saved(home: Path, repository: Reposito
         await pilot.pause()
         await pilot.press("enter")
         await pilot.pause()
-        assert isinstance(app.screen, ResultsScreen)
-        assert app.screen.query_one("#results", DataTable).row_count == 2
+        await results_ready(app, pilot)
+
+    async def results_ready(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        """Con el equipo cargado, la pantalla puede tardar varias vueltas en montarse."""
+        for _turn in range(100):
+            if isinstance(app.screen, ResultsScreen) and app.screen.query("#results"):
+                if app.screen.query_one("#results", DataTable).row_count == 2:
+                    await pilot.pause()
+                    return
+            await pilot.pause(0.05)
+        raise AssertionError("los resultados no llegaron a mostrarse")
 
     drive(home, repository, check, (80, 24), scan=lambda active: lab_scan(4, 1))
 
@@ -376,7 +383,13 @@ def test_report_from_a_saved_audit(
         opened.append(url)
         return True
 
+    def fake_pdf(html: Path) -> Path:
+        if "Red propia" not in html.read_text(encoding="utf-8") or opened:
+            raise StorageError("No se pudo crear el PDF.", "Imprímelo.")
+        return html.with_suffix(".pdf")
+
     monkeypatch.setattr("webbrowser.open", fake_open)
+    monkeypatch.setattr("beaconwarden.pdf.create", fake_pdf)
     scan = lab_scan(1, 0)
     authorized = frozenset(o.bssid for o in scan.observations)
     audit = Audit("Local [b]", "Red propia", scan, authorized)
@@ -388,17 +401,32 @@ def test_report_from_a_saved_audit(
         await pilot.press("enter")
         await pilot.pause()
         assert isinstance(app.screen, ReportScreen)
-        app.screen.query_one("#create", Button).press()
+
+        async def create() -> None:
+            app.screen.query_one("#create", Button).press()
+            await pilot.pause()
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+
+        await create()
+        assert "HTML, JSON, CSV y PDF" in text(app, "#report-result")
+        app.screen.query_one("#open-pdf", Button).press()
         await pilot.pause()
         app.screen.query_one("#masked", Switch).value = False
-        app.screen.query_one("#create", Button).press()
-        await pilot.pause()
+        await create()  # Falla el PDF, pero los demás formatos se conservan.
+        result = text(app, "#report-result")
+        assert "HTML, JSON y CSV" in result and "Imprímelo" in result
+        assert app.screen.query_one("#open-pdf", Button).disabled
         app.screen.query_one("#open", Button).press()
         await pilot.pause()
         masked, full = sorted((home / "reports").glob("*.json"), key=lambda p: p.stat().st_mtime_ns)
-        assert "LAB-Caja" not in masked.read_text(encoding="utf-8")
-        assert "LAB-Caja" in full.read_text(encoding="utf-8")
-        assert opened == [full.with_suffix(".html").as_uri()]
+        for suffix in (".json", ".csv", ".html"):
+            assert "LAB-Caja" not in masked.with_suffix(suffix).read_text(encoding="utf-8")
+            assert "LAB-Caja" in full.with_suffix(suffix).read_text(encoding="utf-8")
+        assert opened == [masked.with_suffix(".pdf").as_uri(), full.with_suffix(".html").as_uri()]
+        app.screen.query_one("#pdf", Switch).value = False
+        await create()
+        assert "Imprímelo" not in text(app, "#report-result")
 
     drive(home, repository, check, (80, 24))
 

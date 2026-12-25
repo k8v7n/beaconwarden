@@ -99,6 +99,7 @@ AuditScreen .hint, ResultsScreen .hint, ReportsScreen .hint, CompareScreen .hint
 #audits { height: auto; max-height: 1fr; margin: 1 0; background: $background; }
 #report-result { height: auto; margin-top: 1; color: $primary; }
 ReportScreen .dialog { max-width: 76; max-height: 100%; }
+ReportScreen .buttons Button { min-width: 12; }
 .field Input { width: 1fr; }
 #candidates { height: 1fr; margin-top: 1; background: $background; }
 #results { width: 42; height: 1fr; background: $background; border: round $secondary; }

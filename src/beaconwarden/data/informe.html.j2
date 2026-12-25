@@ -74,6 +74,10 @@ footer { margin-top: 56px; padding: 22px 0 40px; border-top: 1px solid var(--lin
   .tiles div { padding: 12px; } .tiles b { font-size: 26px; }
   .finding dl { grid-template-columns: 1fr; gap: 0; } .finding dd { margin-bottom: 6px; }
 }
+@page {
+  margin: 14mm 12mm 16mm;
+  @bottom-right { content: counter(page) " / " counter(pages); font: 9px "Segoe UI", sans-serif; color: #5c6670; }
+}
 @media print {
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body { font-size: 12px; } h1 { font-size: 26px; } .wrap { max-width: none; }

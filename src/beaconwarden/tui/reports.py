@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from rich.text import Text
-from textual import on
+from textual import on, work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Footer, Label, Static, Switch
+from textual.worker import get_current_worker
 
-from beaconwarden import report
+from beaconwarden import pdf, report
 from beaconwarden.domain.audit import Audit, Result
 from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
@@ -73,14 +74,18 @@ class ReportScreen(ModalScreen[None]):
         super().__init__()
         self._audit, self._results = audit, results
         self._html: Path | None = None
+        self._pdf: Path | None = None
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(classes="dialog small") as dialog:
-            dialog.border_title = _("INFORME HTML Y JSON")
+            dialog.border_title = _("CREAR INFORME")
             yield Static(self._audit.name, markup=False)
             with Horizontal(classes="consent"):
                 yield Switch(True, id="masked")
                 yield Label(_("Ocultar nombres de red y BSSID\n(recomendado para compartir)"))
+            with Horizontal(classes="consent"):
+                yield Switch(True, id="pdf")
+                yield Label(_("Crear también el PDF\n(usa Microsoft Edge)"))
             yield Static(
                 _("El nombre y el alcance que escribiste aparecerán siempre."), classes="hint"
             )
@@ -88,6 +93,7 @@ class ReportScreen(ModalScreen[None]):
             with Horizontal(classes="buttons"):
                 yield Button(_("Crear"), variant="primary", id="create")
                 yield Button(_("Abrir HTML"), id="open", disabled=True)
+                yield Button(_("Abrir PDF"), id="open-pdf", disabled=True)
                 yield Button(_("Cerrar"), id="close")
 
     @on(Button.Pressed, "#close")
@@ -98,19 +104,59 @@ class ReportScreen(ModalScreen[None]):
     def _create(self) -> None:
         masked = self.query_one("#masked", Switch).value
         data = report.build(self._audit, self._results, masked, datetime.now().astimezone())
-        result = self.query_one("#report-result", Static)
+        self._html = self._pdf = None
+        for id_ in ("#open", "#open-pdf"):
+            self.query_one(id_, Button).disabled = True
         try:
-            self._html, _json = report.write(
+            self._html, *_others = report.write(
                 data, cast("BeaconWardenApp", self.app).reports_folder()
             )
         except StorageError as error:
             logging.getLogger(__name__).exception("No se pudo guardar el informe")
-            result.update(f"{error}\n{error.hint}")
+            self._show(f"{error}\n{error.hint}")
             return
-        result.update(_("Creado, junto con su JSON:\n{path}").format(path=self._html))
         self.query_one("#open", Button).disabled = False
+        if self.query_one("#pdf", Switch).value:
+            self.query_one("#create", Button).disabled = True
+            self._show(_("Creando el PDF…"))
+            self._create_pdf(self._html)
+        else:
+            self._done("HTML, JSON y CSV")
+
+    @work(thread=True)
+    def _create_pdf(self, html: Path) -> None:
+        worker = get_current_worker()
+        try:
+            result: Path | StorageError = pdf.create(html)
+        except StorageError as error:
+            result = error
+        if not worker.is_cancelled:
+            self.app.call_from_thread(self._pdf_finished, result)
+
+    def _pdf_finished(self, result: Path | StorageError) -> None:
+        self.query_one("#create", Button).disabled = False
+        if isinstance(result, StorageError):
+            self._done("HTML, JSON y CSV", f"\n\n{result} {result.hint}")
+            return
+        self._pdf = result
+        self.query_one("#open-pdf", Button).disabled = False
+        self._done("HTML, JSON, CSV y PDF")
+
+    def _done(self, formats: str, note: str = "") -> None:
+        if self._html:
+            self._show(
+                _("Creado en {formats}:\n{path}").format(
+                    formats=formats, path=self._html.with_suffix("")
+                )
+                + note
+            )
+
+    def _show(self, message: str) -> None:
+        self.query_one("#report-result", Static).update(message)
 
     @on(Button.Pressed, "#open")
-    def _open(self) -> None:
-        if self._html and not webbrowser.open(self._html.as_uri()):
-            self.notify(_("No se pudo abrir el navegador."), severity="warning")
+    @on(Button.Pressed, "#open-pdf")
+    def _open(self, event: Button.Pressed) -> None:
+        path = self._html if event.button.id == "open" else self._pdf
+        if path and not webbrowser.open(path.as_uri()):
+            self.notify(_("No se pudo abrir el archivo."), severity="warning")

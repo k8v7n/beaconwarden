@@ -1,5 +1,7 @@
-"""Informes de auditoría en HTML y JSON, a partir de los mismos datos."""
+"""Informes de auditoría en HTML, JSON y CSV, a partir de los mismos datos."""
 
+import csv
+import io
 import json
 import re
 from collections.abc import Iterable
@@ -13,6 +15,7 @@ from beaconwarden import __author__, __version__, system
 from beaconwarden.domain.audit import Audit, Result, Rule
 from beaconwarden.domain.models import CERTAINTY, SEVERITY
 from beaconwarden.errors import StorageError
+from beaconwarden.export import safe
 from beaconwarden.i18n import _
 
 SCHEMA_VERSION = 1
@@ -61,15 +64,17 @@ def build(audit: Audit, results: Iterable[Result], masked: bool, now: datetime) 
     }
 
 
-def write(data: dict[str, Any], folder: Path) -> tuple[Path, Path]:
-    """Escribe el HTML y el JSON con el mismo nombre. No sobrescribe informes anteriores."""
+def write(data: dict[str, Any], folder: Path) -> tuple[Path, Path, Path]:
+    """Escribe el HTML, el JSON y el CSV con el mismo nombre. No sobrescribe informes anteriores."""
     prefix = "simulado" if data["audit"]["simulated"] else "informe"
     text = {
         ".html": _render(data),
         ".json": json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+        ".csv": _csv(data),
     }
-    html, json_file = _save(text, prefix, datetime.fromisoformat(data["generated_at"]), folder)
-    return html, json_file
+    now = datetime.fromisoformat(data["generated_at"])
+    html, json_file, csv_file = _save(text, prefix, now, folder)
+    return html, json_file, csv_file
 
 
 def write_text(text: str, prefix: str, now: datetime, folder: Path) -> Path:
@@ -81,7 +86,7 @@ def _save(text: dict[str, str], prefix: str, now: datetime, folder: Path) -> lis
         folder.mkdir(parents=True, exist_ok=True)
         first = stem = f"{prefix}-{now:%Y%m%d-%H%M%S}"
         number = 1
-        while any((folder / f"{stem}{suffix}").exists() for suffix in text):
+        while any((folder / f"{stem}{suffix}").exists() for suffix in (*text, ".pdf")):
             number += 1
             stem = f"{first}-{number}"
         paths = []
@@ -96,6 +101,58 @@ def _save(text: dict[str, str], prefix: str, now: datetime, folder: Path) -> lis
             _("Comprueba la carpeta de informes en Configuration."),
         ) from error
     return paths
+
+
+def _csv(data: dict[str, Any]) -> str:
+    """Una fila por hallazgo; las redes sin hallazgos ocupan una. Con BOM y «;» para Excel."""
+    audit, tool = data["audit"], data["tool"]
+    common = {
+        _("Auditoría"): audit["name"],
+        _("Alcance"): audit["scope"],
+        _("Origen"): _("SIMULADO") if audit["simulated"] else _("real"),
+        _("Analizada"): audit["scanned_at"],
+        _("Adaptador"): audit["adapter"],
+        _("Sistema"): data["system"],
+        _("Informe"): data["generated_at"],
+        _("Herramienta"): f"{tool['name']} {tool['version']}",
+        _("Autor"): tool["author"],
+    }
+    words = {None: "?", True: _("sí"), False: _("no")}
+    rows = [
+        common
+        | {
+            _("Red"): n["name"],
+            "BSSID": n["bssid"],
+            _("En el alcance"): words[n["in_scope"]],
+            _("Fabricante"): n["vendor"],
+            _("Banda"): n["band"],
+            _("Canal"): n["channel"],
+            "dBm": n["signal_dbm"],
+            _("Seguridad"): n["security"],
+            "PMF": n["pmf"] or "?",
+            "WPS": words[n["wps"]],
+            _("Puntuación"): "" if n["score"] is None else n["score"],
+            _("Evidencia disponible (%)"): ""
+            if n["evidence_percent"] is None
+            else n["evidence_percent"],
+            _("Hallazgo"): f.get("title", _("ninguno")),
+            _("Gravedad"): SEVERITY[f["severity"]] if f else "",
+            _("Certeza"): CERTAINTY[f["certainty"]] if f else "",
+            _("Evidencia"): f.get("evidence", ""),
+            _("Impacto"): f.get("impact", ""),
+            _("Recomendación"): f.get("recommendation", ""),
+            _("Referencia"): f.get("reference", ""),
+            _("Limitaciones"): " ".join(data["limitations"]),
+        }
+        for n in data["networks"]
+        for f in n["findings"] or [{}]
+    ]
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(rows[0] if rows else common)
+    for row in rows:
+        writer.writerow(safe(v) if isinstance(v, str) else v for v in row.values())
+    return "\ufeff" + output.getvalue()
 
 
 def _render(data: dict[str, Any]) -> str:
