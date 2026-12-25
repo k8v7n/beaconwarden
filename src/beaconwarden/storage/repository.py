@@ -112,7 +112,7 @@ class Repository:
         )
         return scan_id
 
-    def save_audit(self, audit: Audit, results: Iterable[Result]) -> None:
+    def save_audit(self, audit: Audit, results: Iterable[Result]) -> int:
         """Guarda las redes auditadas, las que comparten nombre con ellas y los hallazgos.
 
         Las de igual nombre son la evidencia de algunos hallazgos. El resto se descarta.
@@ -162,6 +162,7 @@ class Repository:
                 )
         except sqlite3.Error as error:
             raise StorageError(_("No se puede guardar la auditoría.")) from error
+        return int(audit_id or 0)
 
     def audits(self) -> list[tuple[int, str, datetime, bool, int]]:
         """Identificador, nombre, fecha, si es simulada y número de redes autorizadas."""
@@ -202,6 +203,33 @@ class Repository:
                 self._db.execute("DELETE FROM audits WHERE id = ?", (audit_id,))
         except sqlite3.Error as error:
             raise StorageError(_("No se puede borrar la auditoría.")) from error
+
+    def notes(self, audit_id: int) -> list[tuple[int, datetime, str]]:
+        """Observaciones del usuario sobre una auditoría, de la más antigua a la más reciente."""
+        try:
+            rows = self._db.execute(
+                "SELECT id, created_at, text FROM notes WHERE audit_id = ? ORDER BY id", (audit_id,)
+            ).fetchall()
+        except sqlite3.Error as error:
+            raise StorageError(_("No se pueden leer las notas.")) from error
+        return [(id_, datetime.fromisoformat(at), text) for id_, at, text in rows]
+
+    def add_note(self, audit_id: int, text: str) -> None:
+        try:
+            with self._db:
+                self._db.execute(
+                    "INSERT INTO notes (audit_id, text, created_at) VALUES (?, ?, ?)",
+                    (audit_id, text, datetime.now(UTC).isoformat()),
+                )
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede guardar la nota.")) from error
+
+    def delete_note(self, note_id: int) -> None:
+        try:
+            with self._db:
+                self._db.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede borrar la nota.")) from error
 
     def scans(self) -> list[StoredScan]:
         """Análisis guardados fuera de una auditoría, del más reciente al más antiguo."""

@@ -1,0 +1,2 @@
+{% macro severity(key) %}<span class="severity"><span class="dot {{ key }}"></span>{{ severities[key] }}</span>{% endmacro %}
+{% macro yes_no(value) %}{{ "?" if value is none else "sí" if value else "no" }}{% endmacro %}

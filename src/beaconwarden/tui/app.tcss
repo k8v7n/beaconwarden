@@ -56,7 +56,7 @@ Switch.-on > .switch--slider { color: $success; }
 .-short #more { height: 45%; }
 #more TabPane { padding: 0 1; }
 
-HistoryScreen, ConfirmScreen, ApproveScreen, AuthorizationScreen, ReportScreen { align: center middle; }
+HistoryScreen, ConfirmScreen, ApproveScreen, AuthorizationScreen, ReportScreen, NotesScreen { align: center middle; }
 .dialog { width: 90%; max-width: 90; height: 70%; border: round $primary; padding: 0 1; background: $surface; }
 .dialog.small { max-width: 60; height: auto; padding: 1 2; }
 .dialog DataTable { height: 1fr; }
@@ -93,6 +93,13 @@ ApproveScreen .dialog { max-width: 70; max-height: 100%; }
 #saved-items { height: 45%; margin-top: 1; background: $background; }
 #comparison-box { height: 1fr; border: round $secondary; padding: 0 1; }
 #comparison-box:focus { border: round $primary; }
+
+#note { border: round $secondary; height: 3; margin-top: 1; background: $surface; }
+#note:focus { border: round $primary; }
+#note-box { height: 5; margin-top: 1; }
+NotesScreen .dialog { height: 90%; }
+.-short #note, .-short #note-box { margin-top: 0; }
+.-short #note-box { height: 3; }
 
 #audit-status { padding: 0 1; color: $primary; }
 AuditScreen .hint, ResultsScreen .hint, ReportsScreen .hint, CompareScreen .hint { padding: 0 1; }

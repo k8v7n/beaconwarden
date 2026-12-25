@@ -1,103 +1,8 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<meta name="author" content="{{ r.tool.author }}">
-<meta name="generator" content="{{ r.tool.name }} {{ r.tool.version }}">
-<title>{{ r.audit.name }} · Informe de {{ r.tool.name }}</title>
-<style>
-:root {
-  color-scheme: light;
-  --ink: #191919; --muted: #5c6670; --line: #dfe4e8; --soft: #f4f7f9; --accent: #1f6fb2;
-  --track: #dbe8f3;
-  --critical: #dc3c3d; --high: #f18a59; --medium: #fbb315; --low: #5b8fc7; --info: #9aa5ae;
-}
-* { box-sizing: border-box; }
-body { margin: 0; color: var(--ink); background: #fff; font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
-.wrap { max-width: 1000px; margin: 0 auto; padding: 0 28px; }
-header { background: #070b10; color: #d5e3ea; padding: 30px 0 34px; }
-.brand { font: 600 14px/1.4 "Cascadia Mono", Consolas, monospace; color: #22d3ee; }
-.brand span { color: #8aa1b0; font-weight: 400; }
-h1 { margin: 22px 0 6px; font-size: 34px; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
-header p { margin: 0; color: #a9bcc8; max-width: 70ch; overflow-wrap: anywhere; }
-.simulated { background: #fbb315; color: #191919; font-weight: 600; padding: 9px 0; }
-h2 { margin: 46px 0 14px; font-size: 22px; font-weight: 600; }
-h3 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
-h4 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
-.muted { color: var(--muted); }
-.mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 14px; }
-dl.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 28px; margin: 28px 0 0; }
-dl.facts dt { color: var(--muted); font-size: 14px; }
-dl.facts dd { margin: 0; overflow-wrap: anywhere; }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 30px; border-block: 1px solid var(--line); }
-.tiles div { padding: 16px 20px; border-left: 1px solid var(--line); }
-.tiles div:first-child { padding-left: 0; border: 0; }
-.tiles b { display: block; font-size: 34px; line-height: 1.2; font-weight: 600; }
-.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 56px; }
-figure { margin: 0; }
-figcaption { font-weight: 600; margin: 30px 0 12px; }
-.bar { display: grid; grid-template-columns: minmax(96px, 34%) 1fr; gap: 12px; align-items: center; min-height: 30px; }
-.bar > span { overflow-wrap: anywhere; line-height: 1.3; }
-.plot { display: flex; align-items: center; gap: 8px; border-left: 1px solid #b9c3cb; min-height: 26px; padding-right: 34px; }
-.plot.empty { padding-left: 8px; }
-.plot i { display: block; height: 16px; border-radius: 0 4px 4px 0; background: var(--accent); flex: none; }
-.critical { background: var(--critical) !important; } .high { background: var(--high) !important; }
-.medium { background: var(--medium) !important; } .low { background: var(--low) !important; }
-.info { background: var(--info) !important; }
-.severity { white-space: nowrap; }
-.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; }
-table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-size: 14px; font-weight: 600; color: var(--muted); }
-th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
-th, td.number { overflow-wrap: normal; white-space: nowrap; }
-td.number, th.number { text-align: right; font-variant-numeric: tabular-nums; }
-.scroll { overflow-x: auto; }
-.network { border-top: 2px solid var(--ink); padding-top: 18px; margin-top: 36px; }
-.network-head { display: flex; justify-content: space-between; gap: 24px; align-items: baseline; }
-.score { font-size: 26px; font-weight: 600; white-space: nowrap; }
-.score small { font-size: 15px; font-weight: 400; color: var(--muted); }
-.track { height: 8px; border-radius: 4px; background: var(--track); margin: 12px 0 10px; }
-.track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
-.steps { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
-.steps li { display: inline; } .steps li + li::before { content: " · "; }
-.finding { margin-top: 22px; break-inside: avoid; }
-.finding p { margin: 4px 0; max-width: 78ch; }
-.finding dl { display: grid; grid-template-columns: 116px 1fr; gap: 3px 12px; margin: 8px 0 0; }
-.finding dt { color: var(--muted); } .finding dd { margin: 0; overflow-wrap: anywhere; }
-li { margin: 5px 0; }
-footer { margin-top: 56px; padding: 22px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-@media (max-width: 720px) {
-  .charts { grid-template-columns: 1fr; }
-  .scroll table { min-width: 640px; }
-  .tiles div { padding: 12px; } .tiles b { font-size: 26px; }
-  .finding dl { grid-template-columns: 1fr; gap: 0; } .finding dd { margin-bottom: 6px; }
-}
-@page {
-  margin: 14mm 12mm 16mm;
-  @bottom-right { content: counter(page) " / " counter(pages); font: 9px "Segoe UI", sans-serif; color: #5c6670; }
-}
-@media print {
-  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  body { font-size: 12px; } h1 { font-size: 26px; } .wrap { max-width: none; }
-  th, .mono, .steps, footer, dl.facts dt { font-size: 11px; } td, th { padding-right: 8px; }
-  .bar, tr, .network { break-inside: avoid; } h2, h3, h4, figcaption { break-after: avoid; }
-}
-</style>
-</head>
-<body>
-{% macro severity(key) %}<span class="severity"><span class="dot {{ key }}"></span>{{ severities[key] }}</span>{% endmacro %}
-{% macro yes_no(value) %}{{ "?" if value is none else "sí" if value else "no" }}{% endmacro %}
-<header><div class="wrap">
-  <div class="brand">((◉)) {{ r.tool.name }} <span>v{{ r.tool.version }} · por {{ r.tool.author }}</span></div>
-  <h1>{{ r.audit.name }}</h1>
-  <p>Informe de auditoría de seguridad Wi-Fi. Alcance autorizado: {{ r.audit.scope }}</p>
-</div></header>
-{% if r.audit.simulated %}
-<div class="simulated"><div class="wrap">SIMULADO: este informe describe redes ficticias del laboratorio.</div></div>
-{% endif %}
-<main class="wrap">
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import severity, yes_no with context %}
+{% block title %}{{ r.audit.name }}{% endblock %}
+{% block subtitle %}Informe de auditoría de seguridad Wi-Fi. Alcance autorizado: {{ r.audit.scope }}{% endblock %}
+{% block content %}
   <dl class="facts">
     <div><dt>Fecha del análisis</dt><dd>{{ r.audit.scanned_at | date }}</dd></div>
     <div><dt>Informe generado</dt><dd>{{ r.generated_at | date }}</dd></div>
@@ -141,6 +46,15 @@ footer { margin-top: 56px; padding: 22px 0 40px; border-top: 1px solid var(--lin
       {% endfor %}
       </tbody>
     </table></div>
+  </section>
+  {% endif %}
+
+  {% if r.audit.notes %}
+  <section>
+    <h2>Observaciones del auditor</h2>
+    {% for note in r.audit.notes %}
+    <p class="pre"><span class="muted">{{ note.at | date }}</span><br>{{ note.text }}</p>
+    {% endfor %}
   </section>
   {% endif %}
 
@@ -193,7 +107,4 @@ footer { margin-top: 56px; padding: 22px 0 40px; border-top: 1px solid var(--lin
     <h2>Limitaciones técnicas</h2>
     <ul>{% for text in r.limitations %}<li>{{ text }}</li>{% endfor %}</ul>
   </section>
-</main>
-<footer><div class="wrap">Generado con {{ r.tool.name }} {{ r.tool.version }}, herramienta creada por {{ r.tool.author }}. Uso exclusivo en redes propias o con autorización expresa.</div></footer>
-</body>
-</html>
+{% endblock %}

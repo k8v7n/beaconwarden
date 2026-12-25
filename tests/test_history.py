@@ -1,9 +1,9 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from beaconwarden.domain.audit import Result, evaluate
-from beaconwarden.domain.history import compare_audits, timeline
-from beaconwarden.domain.networks import Network, changes, parse
+from beaconwarden.domain.audit import Audit, Result, evaluate
+from beaconwarden.domain.history import compare_audits, diff_audits, evolution, timeline
+from beaconwarden.domain.networks import Network, Scan, changes, parse
 from beaconwarden.sources.scenarios import SCENARIOS
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
@@ -54,7 +54,7 @@ def test_missing_data_is_not_presented_as_resolved() -> None:
     after = "\n".join(compare_audits(audit(router), audit(cut)))
     assert "Resuelto" not in after and "faltan datos: WPS anunciado" in after
     before = "\n".join(compare_audits(audit(cut), audit(router)))
-    assert "Hallazgo nuevo" not in before and "antes faltaban datos: WPS anunciado" in before
+    assert "Hallazgo nuevo" not in before and "antes no se podía comprobar: WPS anunciado" in before
 
 
 def test_audits_with_different_networks_and_new_suspicions() -> None:
@@ -70,3 +70,38 @@ def test_audits_with_different_networks_and_new_suspicions() -> None:
     assert compare_audits(twin, audit(first)) == [
         "Indicio que ya no se observa: LAB-Oficina (06:00:00:99:00:01)"
     ]
+
+
+def test_leaving_the_scope_is_not_presented_as_resolved() -> None:
+    seen = networks(4, 1)
+    weak = [n for n in seen if n.security == "Abierta"]
+    good = [n for n in seen if n.security != "Abierta"][:1]
+    alone, twin = evaluate(weak, weak), evaluate(good, seen)
+    text = "\n".join(compare_audits(alone, twin))
+    assert "Resuelto" not in text and "faltan datos: Red sin cifrado" in text
+    text = "\n".join(compare_audits(twin, alone))
+    assert "Hallazgo nuevo" not in text and "no se podía comprobar: Red sin cifrado" in text
+    # Que un indicio deje de verse tampoco prueba que se resolviera.
+    (d,) = [d for d in diff_audits(twin, alone) if d.before and d.after]
+    assert [r.id for r in d.unseen] == ["same-name-weaker"] and not d.resolved
+
+
+def test_evolution_follows_the_audited_networks() -> None:
+    router = networks(2)[0]
+    fixed = replace(router, wps=False)
+
+    def saved(
+        day: int, network: Network, simulated: bool = True
+    ) -> tuple[Audit, tuple[Result, ...]]:
+        scan = Scan("lab", "f", simulated, START + timedelta(day), (network.observation,))
+        return Audit(f"Día {day}", "Propia", scan, frozenset({network.bssid})), audit(network)
+
+    found = evolution([saved(2, fixed), saved(1, router), saved(3, router, simulated=False)])
+    assert [(p.audit, p.score) for p in found[True, router.bssid]] == [("Día 1", 70), ("Día 2", 85)]
+    assert [p.score for p in found[False, router.bssid]] == [70]
+    # Una red fuera del alcance aparece en los resultados, pero no se auditó.
+    seen = networks(4, 1)
+    scan = Scan("lab", "f", True, START, ())
+    twin = evaluate(seen[:1], seen)
+    assert len(twin) > 1
+    assert list(evolution([(Audit("A", "B", scan, frozenset()), twin)])) == [(True, seen[0].bssid)]

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -31,6 +32,7 @@ from beaconwarden.tui.history import ConfirmScreen, HistoryScreen
 from beaconwarden.tui.intelligence import IntelligenceScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
+from beaconwarden.tui.notes import NotesScreen
 from beaconwarden.tui.packets import PacketsScreen
 from beaconwarden.tui.passwords import PasswordsScreen
 from beaconwarden.tui.plugins import ApproveScreen, PluginsScreen
@@ -794,5 +796,101 @@ def test_plugins_need_approval_and_run(
         await pilot.pause()
         assert table.get_row_at(1)[0] == "modificado"
         assert "ha cambiado" in text(app, "#plugin-detail")
+
+    drive(home, repository, check, size)
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_audit_notes_go_to_the_report_only_if_chosen(
+    home: Path, repository: Repository, monkeypatch: pytest.MonkeyPatch, size: tuple[int, int]
+) -> None:
+    monkeypatch.setenv("BEACONWARDEN_HOME", str(home))
+    scan = lab_scan(1, 0)
+    audit = Audit("Local [b]", "Propia", scan, frozenset({scan.observations[0].bssid}))
+    id_ = repository.save_audit(audit, evaluate_audit(audit))
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(ResultsScreen(audit))
+        await pilot.pause()
+        await pilot.press("n")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultsScreen)  # Sin guardar no admite notas.
+        app.push_screen(ResultsScreen(audit, id_))
+        await pilot.pause()
+        await pilot.press("n")
+        await pilot.pause()
+        assert isinstance(app.screen, NotesScreen)
+        await pilot.press("enter")
+        for note in ("cambié [b]el router", "borrador"):
+            app.screen.query_one("#note", Input).value = note
+            await pilot.press("enter")
+            await pilot.pause()
+        assert [text for _id, _at, text in repository.notes(id_)] == [
+            "cambié [b]el router",
+            "borrador",
+        ]
+        table = app.screen.query_one("#notes", DataTable)
+        assert table.region.height >= 3 and app.screen.region.contains_region(table.region)
+        table.focus()
+        table.move_cursor(row=1)
+        await pilot.pause()
+        assert text(app, "#note-text") == "borrador"
+        await pilot.press("b")
+        await pilot.pause()
+        app.screen.query_one("#yes", Button).press()
+        await pilot.pause()
+        assert table.row_count == 1 and len(repository.notes(id_)) == 1
+        await pilot.press("escape", "i")
+        await pilot.pause()
+        assert isinstance(app.screen, ReportScreen)
+        app.screen.query_one("#pdf", Switch).value = False
+        for chosen in (False, True):
+            app.screen.query_one("#with-notes", Switch).value = chosen
+            app.screen.query_one("#create", Button).press()
+            await pilot.pause()
+        found = sorted((home / "reports").glob("*.json"), key=lambda p: p.stat().st_mtime_ns)
+        notes = [json.loads(p.read_text(encoding="utf-8"))["audit"]["notes"] for p in found]
+        assert notes[0] == [] and [n["text"] for n in notes[1]] == ["cambié [b]el router"]
+
+    drive(home, repository, check, size)
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_intelligence_comparison_report_and_score_evolution(
+    home: Path, repository: Repository, monkeypatch: pytest.MonkeyPatch, size: tuple[int, int]
+) -> None:
+    monkeypatch.setenv("BEACONWARDEN_HOME", str(home))
+    for name in ("Antes", "Después"):
+        scan = lab_scan(1, 0)
+        audit = Audit(name, "Propia", scan, frozenset({scan.observations[0].bssid}))
+        repository.save_audit(audit, evaluate_audit(audit))
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(IntelligenceScreen())
+        await pilot.pause()
+        evolution = text(app, "#evolution")
+        assert "Nota en tus auditorías" in evolution
+        assert evolution.index("Antes") < evolution.index("Después")
+        await pilot.press("c")
+        await pilot.pause()
+        await pilot.press("i")
+        await pilot.pause()
+        assert not isinstance(app.screen, ReportScreen)  # Todavía no hay nada comparado.
+        saved = app.screen.query_one("#saved-items", DataTable)
+        for key in ("audit-1", "audit-2"):
+            saved.move_cursor(row=saved.get_row_index(key))
+            await pilot.press("space")
+            await pilot.pause()
+        assert "Pulsa i" in text(app, "#comparison")
+        await pilot.press("i")
+        await pilot.pause()
+        assert isinstance(app.screen, ReportScreen) and not app.screen.query("#with-notes")
+        app.screen.query_one("#pdf", Switch).value = False
+        app.screen.query_one("#create", Button).press()
+        await pilot.pause()
+        assert len(list((home / "reports").glob("comparacion-simulada-*"))) == 3
+        await pilot.press("escape", "space", "i")
+        await pilot.pause()
+        assert not isinstance(app.screen, ReportScreen)  # Al quitar una, deja de haber pareja.
 
     drive(home, repository, check, size)

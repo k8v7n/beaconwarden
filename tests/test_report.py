@@ -1,6 +1,7 @@
 import csv
 import json
 import subprocess
+from dataclasses import replace
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -9,8 +10,8 @@ from typing import Any
 import pytest
 
 from beaconwarden import __version__, pdf, report
-from beaconwarden.domain.audit import Audit, evaluate
-from beaconwarden.domain.networks import Scan, parse
+from beaconwarden.domain.audit import Audit, Result, evaluate
+from beaconwarden.domain.networks import Network, Scan, parse
 from beaconwarden.errors import StorageError
 from beaconwarden.sources.scenarios import SCENARIOS
 
@@ -177,3 +178,73 @@ def test_pdf_failures_keep_the_other_formats(home: Path, monkeypatch: pytest.Mon
     with pytest.raises(StorageError, match="Edge"):
         pdf.create(html)
     assert html.exists() and not html.with_suffix(".pdf").exists()
+
+
+def compared(
+    before: list[Network], after: list[Network], masked: bool = True, name: str = "A"
+) -> Any:
+    def side(day: int, networks: list[Network]) -> tuple[Audit, tuple[Result, ...]]:
+        scan = Scan("lab", "ficticio", True, NOW.replace(day=day), ())
+        audit = Audit(f"{name}{day}", "Red propia", scan, frozenset(n.bssid for n in networks))
+        return audit, evaluate(networks, networks)
+
+    return report.build_comparison(side(1, before), side(2, after), masked, NOW)
+
+
+def lab(scenario: int) -> list[Network]:
+    return [parse(ap.observe(), "Fabricante") for ap in SCENARIOS[scenario].rounds[-1]]
+
+
+def test_comparison_reports_what_changed_in_every_format(home: Path) -> None:
+    router = lab(2)[0]
+    data = compared([router], [replace(router, wps=False)], masked=False)
+    (n,) = data["networks"]
+    assert (n["score_before"], n["score_after"]) == (70, 85)
+    assert [f["title"] for f in n["resolved"]] == ["WPS anunciado"] and not n["new"]
+    assert n["changes"] == [{"field": "WPS", "before": "sí", "after": "no"}]
+    assert data["summary"]["resolved"] == 1 and data["summary"]["remaining"] == len(n["remaining"])
+    html, raw, table = report.write_comparison(data, home / "r")
+    assert html.name.startswith("comparacion-simulada-")
+    assert json.loads(raw.read_text(encoding="utf-8")) == data
+    page = html.read_text(encoding="utf-8")
+    for expected in ("SIMULADO", "Kevin Alfredo", "Resueltos", "WPS anunciado", "70 → 85"):
+        assert expected in page
+    found = rows(table)
+    assert {"WPS", "resuelto", "sigue pendiente"} == {row["Cambio"] for row in found}
+    assert found[0]["Nota anterior"] == "70" and found[0]["Autor"] == "Kevin Alfredo"
+    clean = [n for n in lab(0) if not evaluate([n], [n])[0].findings][:1]
+    assert clean
+    same = rows(report.write_comparison(compared(clean, clean), home / "r")[2])
+    assert [row["Cambio"] for row in same] == ["sin cambios"]
+    assert rows(report.write_comparison(compared([], []), home / "r")[2]) == []
+
+
+@pytest.mark.parametrize("scenario", range(len(SCENARIOS)))
+def test_masked_comparison_leaks_no_identifier(home: Path, scenario: int) -> None:
+    known = [n for n in lab(scenario) if not n.hidden]  # En una oculta no hay nombre que cambie.
+    after = [replace(known[0], name="LAB-Renombrada")]
+    data = compared(lab(scenario), after)
+    assert "•••" in json.dumps(data["networks"], ensure_ascii=False)
+    for path in report.write_comparison(data, home / "r"):
+        text = path.read_text(encoding="utf-8")
+        assert "LAB" not in text
+        assert not [n.bssid for n in lab(scenario) if n.bssid in text or n.bssid[9:] in text]
+
+
+def test_comparison_is_safe_with_hostile_text(home: Path) -> None:
+    data = compared(lab(6), lab(6)[:1], masked=False, name="=<img src=x>")
+    html, _raw, table = report.write_comparison(data, home / "r")
+    page = html.read_text(encoding="utf-8")
+    assert "<img" not in page and "<script" not in page and "default-src 'none'" in page
+    assert {row["Auditoría anterior"][0] for row in rows(table)} == {"'"}
+
+
+def test_notes_are_only_in_the_report_when_given(home: Path) -> None:
+    assert make(0)["audit"]["notes"] == []
+    seen = Scan("lab", "f", True, NOW, tuple(n.observation for n in lab(0)))
+    audit = Audit("A", "B", seen, frozenset(n.bssid for n in lab(0)))
+    data = report.build(audit, evaluate(lab(0), lab(0)), True, NOW, [(NOW, "<b>=cambio</b>")])
+    html, _raw, table = report.write(data, home / "r")
+    assert "&lt;b&gt;=cambio" in html.read_text(encoding="utf-8")
+    assert "Observaciones del auditor" in html.read_text(encoding="utf-8")
+    assert rows(table)[0]["Notas"] == "<b>=cambio</b>"

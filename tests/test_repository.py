@@ -177,3 +177,25 @@ def test_inventory_is_replaced_and_removed(repository: Repository) -> None:
     ):
         with pytest.raises(StorageError):
             action()
+
+
+def test_notes_belong_to_their_audit_and_are_deleted_for_real(home: Path) -> None:
+    repo = Repository(home / "a.db")
+    repo._db.executescript(SCANS)
+    for text in ("NOTA-PRIVADA", "Cambié el router; 'comillas'"):
+        repo.add_note(1, text)
+    assert [text for _id, _at, text in repo.notes(1)] == [
+        "NOTA-PRIVADA",
+        "Cambié el router; 'comillas'",
+    ]
+    repo.delete_note(repo.notes(1)[0][0])
+    assert len(repo.notes(1)) == 1 and repo.notes(2) == []
+    with pytest.raises(StorageError):
+        repo.add_note(99, "sin auditoría")
+    repo.delete_audit(1)
+    assert repo.notes(1) == []
+    repo.close()
+    assert b"NOTA-PRIVADA" not in (home / "a.db").read_bytes()
+    for action in (lambda: repo.notes(1), lambda: repo.delete_note(1)):
+        with pytest.raises(StorageError):
+            action()

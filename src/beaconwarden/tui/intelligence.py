@@ -1,7 +1,9 @@
 """Network Intelligence: historial de cada red y comparación de análisis guardados."""
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from rich.text import Text
@@ -11,8 +13,9 @@ from textual.containers import VerticalScroll
 from textual.content import Content
 from textual.widgets import DataTable, Footer, Static, TabbedContent, TabPane
 
-from beaconwarden.domain.audit import Audit, Finding, evaluate
-from beaconwarden.domain.history import compare_audits, timeline
+from beaconwarden import report
+from beaconwarden.domain.audit import Audit, Finding, Result, evaluate
+from beaconwarden.domain.history import Point, compare_audits, evolution, timeline
 from beaconwarden.domain.models import SEVERITY, Observation
 from beaconwarden.domain.networks import Network, Scan, changes, parse
 from beaconwarden.errors import StorageError
@@ -22,6 +25,7 @@ from beaconwarden.tui.audit import COLORS, evaluate_audit, finding_lines
 from beaconwarden.tui.discovery import network_detail
 from beaconwarden.tui.history import notify_error
 from beaconwarden.tui.live import read_networks
+from beaconwarden.tui.reports import ReportScreen
 from beaconwarden.tui.screens import ModuleScreen
 
 if TYPE_CHECKING:
@@ -50,6 +54,7 @@ class IntelligenceScreen(ModuleScreen):
     def __init__(self) -> None:
         super().__init__()
         self._known: list[_Known] = []
+        self._points: dict[tuple[bool, str], list[Point]] = {}
 
     def compose(self) -> ComposeResult:
         yield Static(id="scan-status", markup=False)
@@ -66,12 +71,15 @@ class IntelligenceScreen(ModuleScreen):
         table.add_column(_("Riesgo"), width=11)
         table.add_columns("SSID", _("Seguridad"), _("Veces"), _("Última vez"), _("Origen"), "BSSID")
         table.focus()
+        repository = cast("BeaconWardenApp", self.app).repository
         try:
-            rows = cast("BeaconWardenApp", self.app).repository.observations()
+            rows = repository.observations()
+            audits = [repository.load_audit(id_) for id_, *_rest in repository.audits()]
         except StorageError as error:
             notify_error(self, error)
             return
         self._known = _group(rows)
+        self._points = evolution((audit, evaluate_audit(audit)) for audit in audits)
         for item in self._known:
             severity = _ORDER[item.risk] if item.risk >= 0 else None
             table.add_row(
@@ -95,18 +103,21 @@ class IntelligenceScreen(ModuleScreen):
             return
         item = self._known[event.cursor_row]
         self.query_one("#summary", Static).update(_summary(item))
-        self.query_one("#evolution", Static).update(_evolution(item))
+        self.query_one("#evolution", Static).update(
+            _evolution(item, self._points.get((item.simulated, item.latest.bssid), []))
+        )
 
     def action_compare(self) -> None:
         self.app.push_screen(CompareScreen())
 
 
 class CompareScreen(ModuleScreen):
-    BINDINGS = [("space", "choose", _("Elegir"))]
+    BINDINGS = [("space", "choose", _("Elegir")), ("i", "report", _("Informe"))]
 
     def __init__(self) -> None:
         super().__init__()
         self._chosen: list[str] = []
+        self._pair: list[tuple[Audit, tuple[Result, ...]]] = []  # Auditorías comparadas.
 
     def compose(self) -> ComposeResult:
         yield Static(
@@ -156,6 +167,7 @@ class CompareScreen(ModuleScreen):
             self._chosen = [*self._chosen[-1:], key]
         for row in table.rows:
             table.update_cell(row, "mark", "✔" if row.value in self._chosen else "·")
+        self._pair = []
         if len(self._chosen) < 2:
             self._result(_("Elige otro para comparar."))
             return
@@ -163,6 +175,20 @@ class CompareScreen(ModuleScreen):
             self._result(self._compare())
         except StorageError as error:
             notify_error(self, error)
+
+    def action_report(self) -> None:
+        if not self._pair:
+            self.notify(_("Elige antes dos auditorías para comparar."), severity="warning")
+            return
+        before, after = self._pair
+
+        def write(masked: bool, _with_notes: bool, folder: Path) -> Path:
+            now = datetime.now().astimezone()
+            return report.write_comparison(
+                report.build_comparison(before, after, masked, now), folder
+            )[0]
+
+        self.app.push_screen(ReportScreen(f"{before[0].name} → {after[0].name}", write))
 
     def _compare(self) -> str:
         repository = cast("BeaconWardenApp", self.app).repository
@@ -189,7 +215,9 @@ class CompareScreen(ModuleScreen):
         if audits:
             first, second = audits
             lines.append(_("Ambas se evalúan con las reglas actuales."))
-            found = compare_audits(evaluate_audit(first), evaluate_audit(second))
+            self._pair = [(first, evaluate_audit(first)), (second, evaluate_audit(second))]
+            lines.append(_("Pulsa i para crear el informe comparativo."))
+            found = compare_audits(self._pair[0][1], self._pair[1][1])
         else:
             lines.append(_("«Ya no aparece» no significa apagada: pudo no captarse esa vez."))
             found = changes(read_networks(before), read_networks(after))
@@ -226,7 +254,7 @@ def _summary(item: _Known) -> Content:
     return Content("\n").join(lines)
 
 
-def _evolution(item: _Known) -> str:
+def _evolution(item: _Known, points: list[Point]) -> str:
     signal = [o.rssi_dbm for _at, o in item.seen]
     lines = [
         _("Vista {n} veces, del {a} al {b}").format(
@@ -237,11 +265,24 @@ def _evolution(item: _Known) -> str:
         ),
         "",
     ]
+    if points:
+        lines += [_("Nota en tus auditorías, con las reglas actuales"), *map(_point, points), ""]
     changed = timeline((at, parse(o)) for at, o in item.seen)
     lines += [f"{_date(at)}  {line}" for at, line in reversed(changed)]
     if not changed:
         lines.append(_("Sin cambios de nombre, canal ni seguridad entre observaciones."))
     return "\n".join(lines)
+
+
+def _point(point: Point) -> str:
+    score = _("sin nota") if point.score is None else str(point.score)
+    filled = round((point.score or 0) / 10)
+    count = Counter(rule.severity for rule in point.findings)
+    found = ", ".join(f"{SEVERITY[key]}: {count[key]}" for key in reversed(_ORDER) if count[key])
+    return (
+        f"{_date(point.at)}  {'█' * filled}{'░' * (10 - filled)} {score:>8}"
+        f"  {found or _('sin hallazgos')} · {point.audit}"
+    )
 
 
 def _graph(signal: list[int]) -> str:

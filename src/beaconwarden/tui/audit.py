@@ -17,7 +17,8 @@ from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
 from beaconwarden.tui.history import HistoryScreen, notify_error
 from beaconwarden.tui.live import LiveScreen, read_networks
-from beaconwarden.tui.reports import ReportScreen
+from beaconwarden.tui.notes import NotesScreen
+from beaconwarden.tui.reports import open_report
 from beaconwarden.tui.screens import ModuleScreen
 
 if TYPE_CHECKING:
@@ -97,7 +98,9 @@ class AuditScreen(LiveScreen):
         audit = Audit(*form, self._scan, frozenset(self._chosen))
         screen = ResultsScreen(audit)
         try:
-            cast("BeaconWardenApp", self.app).repository.save_audit(audit, screen.results)
+            screen.audit_id = cast("BeaconWardenApp", self.app).repository.save_audit(
+                audit, screen.results
+            )
         except StorageError as error:
             notify_error(self, error)  # Los resultados se muestran aunque no se guarden.
         self.app.push_screen(screen)
@@ -119,16 +122,16 @@ class AuditScreen(LiveScreen):
                 for id_, name, at, simulated, networks in repository.audits()
             ]
 
-        def show(audit: Audit | None) -> None:
-            if audit:
-                self.app.push_screen(ResultsScreen(audit))
+        def show(saved: tuple[int, Audit] | None) -> None:
+            if saved:
+                self.app.push_screen(ResultsScreen(saved[1], saved[0]))
 
         self.app.push_screen(
             HistoryScreen(
                 _("AUDITORÍAS"),
                 (_("Nombre"), _("Fecha"), _("Origen"), _("Redes")),
                 rows,
-                repository.load_audit,
+                lambda id_: (id_, repository.load_audit(id_)),
                 repository.delete_audit,
             ),
             show,
@@ -185,10 +188,11 @@ def evaluate_audit(audit: Audit) -> tuple[Result, ...]:
 
 
 class ResultsScreen(ModuleScreen):
-    BINDINGS = [("i", "report", _("Informe"))]
+    BINDINGS = [("i", "report", _("Informe")), ("n", "notes", _("Notas"))]
 
-    def __init__(self, audit: Audit) -> None:
+    def __init__(self, audit: Audit, audit_id: int | None = None) -> None:
         super().__init__()
+        self.audit_id = audit_id  # None si no se pudo guardar.
         self._audit = audit
         self.results = evaluate_audit(audit)
 
@@ -222,7 +226,13 @@ class ResultsScreen(ModuleScreen):
             )
 
     def action_report(self) -> None:
-        self.app.push_screen(ReportScreen(self._audit, self.results))
+        open_report(self, self._audit, self.results, self.audit_id)
+
+    def action_notes(self) -> None:
+        if self.audit_id is None:
+            self.notify(_("La auditoría no se guardó: no admite notas."), severity="warning")
+        else:
+            self.app.push_screen(NotesScreen(self.audit_id, self._audit.name))
 
     @on(DataTable.RowHighlighted)
     def _show(self, event: DataTable.RowHighlighted) -> None:

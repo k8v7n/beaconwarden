@@ -66,9 +66,10 @@ No escanea.
 - **Resumen:** qué conviene revisar, por qué, y la ficha técnica. No da nota; eso corresponde a
   Security Audit.
 - **Evolución:** cuántas veces se vio, su señal y los cambios de nombre, canal, banda, seguridad, PMF y
-  WPS.
+  WPS. Si la has auditado, también la nota y los hallazgos de cada auditoría.
 - **Comparar (`c`):** elige dos análisis o dos auditorías con la barra espaciadora. Entre auditorías
-  muestra también el cambio de nota y los hallazgos nuevos o resueltos.
+  muestra también el cambio de nota y los hallazgos nuevos o resueltos, y con `i` se crea el informe
+  comparativo.
 
 Un dato que no se pudo leer no se presenta como un cambio ni como un problema resuelto. Que una red
 «ya no aparezca» solo significa que no se captó esa vez.
@@ -101,6 +102,9 @@ De las redes no elegidas solo se guardan las que comparten nombre con una tuya, 
 evidencia de algunos hallazgos.
 Al abrir una auditoría antigua se vuelve a evaluar con las reglas actuales.
 
+Con `n`, desde los resultados, añades notas a la auditoría. Se guardan sin cifrar en este equipo y se
+borran con ella: no escribas contraseñas. Una auditoría del laboratorio sin guardar no admite notas.
+
 En el laboratorio, `a` audita el escenario elegido sin guardarlo.
 
 ## Security Reports
@@ -111,6 +115,7 @@ laboratorio, que salen marcadas como SIMULADO.
 
 - **Los nombres de red y los BSSID se ocultan por defecto.** Cada red pasa a ser «Red 1», «Red 2»…, y
   del BSSID solo queda el prefijo del fabricante. Desactiva la opción si necesitas verlos.
+- **Tus notas no se incluyen** salvo que lo actives. Se copian tal cual, aunque nombren una red.
 - El nombre y el alcance de la auditoría aparecen siempre, tal como los escribiste. También el
   fabricante, el canal, la señal, el modelo del adaptador y la versión de Windows.
 - Los archivos van a la carpeta `reports`, o a la que elijas en Configuration, y nunca se sobrescriben.
@@ -119,6 +124,10 @@ laboratorio, que salen marcadas como SIMULADO.
   no está o falla, se conservan los demás formatos y puedes imprimir el HTML como PDF desde el navegador.
 - El CSV tiene una fila por hallazgo, separada por punto y coma. Los textos que Excel interpretaría como
   fórmulas llevan un apóstrofo delante.
+
+El **informe comparativo** se crea desde Network Intelligence (`c`, elegir dos auditorías, `i`) en los
+mismos formatos. Separa lo resuelto, lo nuevo y lo pendiente de lo que no se pudo comprobar, y su CSV
+tiene una fila por cambio. No incluye notas. No compara redes reales con simuladas.
 
 ## Radio Frequency Analysis
 

@@ -1,0 +1,79 @@
+{% extends "base.html.j2" %}
+{% from "macros.html.j2" import severity with context %}
+{% macro bar(name, value, kind) %}<div class="bar"><span>{{ name }}</span><div class="plot{{ "" if value else " empty" }}">{% if value %}<i class="{{ kind }}" style="width: {{ value }}%"></i>{% endif %}{{ "sin nota" if value is none else value }}</div></div>{% endmacro %}
+{% macro findings(title, items, action=false) %}
+{% if items %}
+      <h4>{{ title }}</h4>
+      <ul>{% for f in items %}<li>{{ severity(f.severity) }}, {{ certainties[f.certainty] }}: {{ f.title }}{% if action %}. <span class="muted">{{ f.recommendation }}</span>{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+{% endmacro %}
+{% block title %}Comparación de auditorías{% endblock %}
+{% block subtitle %}{{ r.before.name }} ({{ r.before.scanned_at | date }}) frente a {{ r.after.name }} ({{ r.after.scanned_at | date }}){% endblock %}
+{% block content %}
+  <dl class="facts">
+    <div><dt>Análisis anterior</dt><dd>{{ r.before.scanned_at | date }}</dd></div>
+    <div><dt>Análisis posterior</dt><dd>{{ r.after.scanned_at | date }}</dd></div>
+    <div><dt>Alcance autorizado antes</dt><dd>{{ r.before.scope }}</dd></div>
+    <div><dt>Alcance autorizado después</dt><dd>{{ r.after.scope }}</dd></div>
+    <div><dt>Adaptador antes</dt><dd>{{ r.before.adapter }}</dd></div>
+    <div><dt>Adaptador después</dt><dd>{{ r.after.adapter }}</dd></div>
+    <div><dt>Informe generado</dt><dd>{{ r.generated_at | date }}</dd></div>
+    <div><dt>Sistema operativo</dt><dd>{{ r.system }}</dd></div>
+    <div><dt>Identificadores</dt><dd>{{ "Ocultos: nombres y BSSID sustituidos" if r.identifiers_masked else "Completos: contiene nombres y BSSID" }}</dd></div>
+  </dl>
+
+  <section>
+    <h2>Resumen</h2>
+    <div class="tiles">
+      <div>Resueltos<b>{{ r.summary.resolved }}</b></div>
+      <div>Nuevos<b>{{ r.summary.new }}</b></div>
+      <div>Siguen pendientes<b>{{ r.summary.remaining }}</b></div>
+    </div>
+    {% if r.summary.uncertain %}
+    <p>Además, {{ r.summary.uncertain }} sin poder confirmar si cambiaron. Se detallan en cada red.</p>
+    {% endif %}
+    {% set scored = r.networks | selectattr("score_before", "ne", none) | selectattr("score_after", "ne", none) | list %}
+    {% if scored %}
+    <figure>
+      <figcaption>Puntuación sobre 100, antes y después</figcaption>
+      {% for n in scored %}
+      <div class="pair"><b>{{ n.name }}</b> <span class="muted mono">{{ n.bssid }}</span>
+        {{ bar("Antes", n.score_before, "before") }}
+        {{ bar("Después", n.score_after, "after") }}
+      </div>
+      {% endfor %}
+    </figure>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>Cambios por red</h2>
+    {% for n in r.networks %}
+    <article class="network">
+      <div class="network-head">
+        <div><h3>{{ n.name }}</h3><span class="muted mono">{{ n.bssid }}</span></div>
+        <div class="score">{{ n.note_before }} → {{ n.note_after }}</div>
+      </div>
+      {% if n.comment %}<p class="muted">{{ n.comment }}</p>{% endif %}
+      {% if n.changes %}
+      <h4>Configuración</h4>
+      <ul>{% for c in n.changes %}<li>{{ c.field }}: {{ c.before }} → {{ c.after }}</li>{% endfor %}</ul>
+      {% endif %}
+      {{ findings("Nuevos", n.new, true) }}
+      {{ findings("Resueltos", n.resolved) }}
+      {{ findings("Siguen pendientes", n.remaining, true) }}
+      {{ findings("Detectados ahora; antes no se podían comprobar", n.detected, true) }}
+      {{ findings("No se ha podido comprobar si siguen", n.unverified) }}
+      {{ findings("Indicios que ya no se observan", n.unseen) }}
+      {% if n.unchanged %}<p>Sin cambios ni hallazgos.</p>{% endif %}
+    </article>
+    {% else %}
+    <p>Ninguna de las dos auditorías contiene redes.</p>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>Limitaciones técnicas</h2>
+    <ul>{% for text in r.limitations %}<li>{{ text }}</li>{% endfor %}</ul>
+  </section>
+{% endblock %}
