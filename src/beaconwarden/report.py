@@ -63,18 +63,27 @@ def build(audit: Audit, results: Iterable[Result], masked: bool, now: datetime) 
 
 def write(data: dict[str, Any], folder: Path) -> tuple[Path, Path]:
     """Escribe el HTML y el JSON con el mismo nombre. No sobrescribe informes anteriores."""
-    stamp = f"{datetime.fromisoformat(data['generated_at']):%Y%m%d-%H%M%S}"
     prefix = "simulado" if data["audit"]["simulated"] else "informe"
     text = {
         ".html": _render(data),
         ".json": json.dumps(data, ensure_ascii=False, indent=2) + "\n",
     }
+    html, json_file = _save(text, prefix, datetime.fromisoformat(data["generated_at"]), folder)
+    return html, json_file
+
+
+def write_text(text: str, prefix: str, now: datetime, folder: Path) -> Path:
+    return _save({".txt": text}, prefix, now, folder)[0]
+
+
+def _save(text: dict[str, str], prefix: str, now: datetime, folder: Path) -> list[Path]:
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        stem, number = f"{prefix}-{stamp}", 1
+        first = stem = f"{prefix}-{now:%Y%m%d-%H%M%S}"
+        number = 1
         while any((folder / f"{stem}{suffix}").exists() for suffix in text):
             number += 1
-            stem = f"{prefix}-{stamp}-{number}"
+            stem = f"{first}-{number}"
         paths = []
         for suffix, content in text.items():
             path = folder / f"{stem}{suffix}"
@@ -86,7 +95,7 @@ def write(data: dict[str, Any], folder: Path) -> tuple[Path, Path]:
             _("No se puede guardar el informe en {path}").format(path=folder),
             _("Comprueba la carpeta de informes en Configuration."),
         ) from error
-    return paths[0], paths[1]
+    return paths
 
 
 def _render(data: dict[str, Any]) -> str:

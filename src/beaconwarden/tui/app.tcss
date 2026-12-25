@@ -77,6 +77,14 @@ HistoryScreen, ConfirmScreen, AuthorizationScreen, ReportScreen { align: center 
 .options Label { padding: 1 0; }
 #generated { margin: 1 0; color: $primary; text-style: bold; }
 
+#capture-path { border: round $secondary; height: 3; background: $background; }
+#capture-path:focus { border: round $primary; }
+#capture-buttons { margin: 0 0 0 1; }
+#capture-buttons Label { padding: 1 0; }
+#capture { height: 1fr; }
+#capture TabPane { padding: 0 1; }
+#capture DataTable { height: 1fr; background: $background; }
+
 #saved-items { height: 45%; margin-top: 1; background: $background; }
 #comparison-box { height: 1fr; border: round $secondary; padding: 0 1; }
 #comparison-box:focus { border: round $primary; }

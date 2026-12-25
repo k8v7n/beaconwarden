@@ -171,7 +171,7 @@ Versiones y licencias consultadas en PyPI el 25 de diciembre de 2026.
 | Jinja2 3.1 | **Sí** | Informes HTML con autoescape |
 | `ctypes`, `sqlite3`, `logging` | **Sí** | Biblioteca estándar |
 | pytest, Ruff, Mypy | **Sí**, solo desarrollo | Calidad |
-| dpkt 1.9.8 | **Propuesto** para PCAP | Licencia BSD y sin dependencias. Última versión de 2022: se validará antes de adoptarlo |
+| dpkt 1.9.8 | **Descartado** en la fase 4.10 | Solo se necesitan las cabeceras, y un lector propio con `struct` evita la dependencia, sin versiones desde 2022 |
 | Scapy 2.8 | **No**, salvo que prefieras GPL | Es GPL-2.0-only y condiciona la licencia de tu proyecto |
 | PyShark 0.6 | **No** | Sin versiones desde 2023 y necesita TShark |
 | Psutil | **No** | `wlanapi` y la biblioteca estándar cubren lo necesario |
@@ -281,7 +281,7 @@ Esto controla qué datos entrega BeaconWarden, pero **no cumple por completo** e
 | IE mal formados provocan fallos | Parser defensivo y pruebas con datos corruptos |
 | Falsos positivos de Evil Twin | Varios indicadores, nivel de confianza e inventario autorizado |
 | El alcance crece demasiado | v0.1 cerrada antes de seguir |
-| dpkt no funciona bien en 3.13 | Se valida primero; si falla, se decide contigo |
+| Un PCAP dañado o malicioso | Lector propio con límites de tamaño, probado con archivos alterados al azar |
 
 ## 11. Siguiente paso: fase 2
 

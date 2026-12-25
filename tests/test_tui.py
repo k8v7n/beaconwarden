@@ -14,6 +14,7 @@ from beaconwarden.domain.adapters import Adapter
 from beaconwarden.domain.audit import Audit
 from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import SourceError
+from beaconwarden.sources.sample_capture import sample
 from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
 from beaconwarden.tui.adapters import AdaptersScreen
@@ -30,6 +31,7 @@ from beaconwarden.tui.history import ConfirmScreen, HistoryScreen
 from beaconwarden.tui.intelligence import IntelligenceScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
+from beaconwarden.tui.packets import PacketsScreen
 from beaconwarden.tui.passwords import PasswordsScreen
 from beaconwarden.tui.reports import ReportScreen, ReportsScreen
 from beaconwarden.tui.screens import SettingsScreen
@@ -646,3 +648,67 @@ def test_a_crash_does_not_print_variables(
         drive(home, repository, check, (80, 24))
     output = "".join(capsys.readouterr())
     assert "fallo de prueba" in output and "NO-DEBE-VERSE" not in output
+
+
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+def test_packets_opens_captures_and_hides_addresses(
+    home: Path, repository: Repository, size: tuple[int, int]
+) -> None:
+    capture = home / "mi captura.pcapng"
+    capture.write_bytes(sample())
+    log.setup("DEBUG", home / "beaconwarden.log")
+
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        async def loaded() -> None:
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+
+        app.push_screen(PacketsScreen())
+        await pilot.pause()
+        path = app.screen.query_one("#capture-path", Input)
+        path.value = str(home / "no existe.pcap")
+        await pilot.press("enter")
+        await loaded()
+        assert "No existe" in text(app, "#scan-status")
+        path.value = str(home / "beaconwarden.log")
+        await pilot.press("enter")
+        await loaded()
+        assert "no es una captura" in text(app, "#scan-status")
+
+        path.value = f'"{capture}"'
+        await pilot.press("enter")
+        await loaded()
+        assert "real · mi captura.pcapng · 203 paquetes" in text(app, "#scan-status")
+        assert "PCAPNG" in text(app, "#capture-summary")
+        assert "desconexiones" in text(app, "#capture-alerts")
+        assert "192.0.2" not in text(app, "#capture-alerts")
+        tabs = app.screen.query_one("#capture", TabbedContent)
+        tabs.active = "tab-packets"
+        await pilot.pause()
+        table = app.screen.query_one("#packets", DataTable)
+        assert table.row_count == 203 and table.size.height >= 4
+        assert "192.0.2" not in app.export_screenshot()
+        query = app.screen.query_one("#filter", Input)
+        query.focus()
+        query.value = "protocolo:arp"
+        await pilot.press("enter")
+        assert table.row_count == 3
+        query.value = "puerto:x"
+        await pilot.press("enter")
+        assert query.has_class("invalid")
+        query.value = ""
+        app.screen.query_one("#addresses", Switch).value = True
+        await pilot.pause()
+        assert table.get_row_at(0)[3] == "192.0.2.20" and not query.has_class("invalid")
+
+        app.screen.query_one("#open-sample", Button).press()
+        await pilot.pause()
+        await loaded()
+        assert "SIMULADO" in text(app, "#scan-status")
+        app.screen.query_one("#save-summary", Button).press()
+        await pilot.pause()
+        (saved,) = (home / "reports").iterdir()
+        content = saved.read_text(encoding="utf-8")
+        assert saved.name.startswith("captura-simulada-") and "192.0.2" not in content
+
+    drive(home, repository, check, size)

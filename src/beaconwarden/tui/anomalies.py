@@ -23,6 +23,17 @@ if TYPE_CHECKING:
 COLORS = {"alta": "$text-error", "media": "$text-warning", "baja": "$text-primary"}
 
 
+def describe(alert: Anomaly) -> list[Content]:
+    return [
+        Content(""),
+        Content.styled(alert.title, "b"),
+        Content.styled(_("Confianza {n}").format(n=alert.confidence), COLORS[alert.confidence]),
+        *(Content(f"  • {text}") for text in alert.evidence),
+        Content.assemble((_("Explicación: "), "$text-muted"), alert.explanation),
+        Content.assemble((_("Qué hacer: "), "$text-muted"), alert.advice),
+    ]
+
+
 class AnomaliesScreen(LiveScreen):
     BINDINGS = [
         ("space", "toggle_own", _("Añadir o quitar")),
@@ -154,16 +165,7 @@ class AnomaliesScreen(LiveScreen):
             )
         ]
         for alert in self._alerts:
-            lines += [
-                Content(""),
-                Content.styled(alert.title, "b"),
-                Content.styled(
-                    _("Confianza {n}").format(n=alert.confidence), COLORS[alert.confidence]
-                ),
-                *(Content(f"  • {text}") for text in alert.evidence),
-                Content.assemble((_("Explicación: "), "$text-muted"), alert.explanation),
-                Content.assemble((_("Qué hacer: "), "$text-muted"), alert.advice),
-            ]
+            lines += describe(alert)
         if not self._alerts:
             lines += [Content(""), Content(_("Nada fuera de lo esperado en esta lectura."))]
         if not self._history and not self._exercise:

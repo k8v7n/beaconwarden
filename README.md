@@ -6,8 +6,8 @@ Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Al
 
 > **Versión 0.1.0, en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
 > diagnóstico del adaptador, el descubrimiento de redes, la inteligencia de redes, el
-> análisis de canales, la detección de anomalías, la seguridad de contraseñas, la
-> auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> análisis de canales, la detección de anomalías, la seguridad de contraseñas, el
+> análisis de capturas, la auditoría de seguridad y sus informes. El menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -180,6 +180,26 @@ puede conservarla.
 Las listas proceden de [SecLists](https://github.com/danielmiessler/SecLists) y
 [python-mnemonic](https://github.com/trezor/python-mnemonic), ambas con licencia MIT. Sus avisos están en
 `src/beaconwarden/data/TERCEROS.txt`; las listas se regeneran con `tools/update_passwords.py`.
+
+## Packet Analysis
+
+El módulo 7 resume capturas PCAP y PCAPNG **que ya tengas**, propias o autorizadas. No captura tráfico.
+Escribe la ruta del archivo o pulsa «Ejemplo» para abrir una captura simulada.
+
+- **Resumen, protocolos y equipos:** duración, volumen, protocolos, tipos de trama Wi-Fi y direcciones.
+- **Paquetes:** se filtran con `protocolo:dns`, `puerto:443`, `origen:`, `destino:`, `dirección:`,
+  `tamaño:500` (o más) o palabras sueltas.
+- **Indicios:** ráfagas de desconexiones Wi-Fi, conflictos ARP, varios servidores DHCP, exploración de
+  puertos, tráfico Wi-Fi sin cifrar, protocolos sin cifrar, muchas repeticiones, cabeceras incorrectas y
+  claves de descifrado incluidas en el archivo. Ninguno demuestra un ataque.
+
+**Privacidad.** Solo se interpretan las cabeceras. No se muestran ni se guardan contenidos, contraseñas,
+cookies, nombres de red ni nombres consultados por DNS. Las direcciones aparecen como `ip-1` o `mac-1`
+hasta que actives «Direcciones», y «Guardar resumen» nunca las incluye; sí incluye el nombre del archivo.
+
+**Límites.** Los protocolos sobre TCP y UDP se deducen del puerto, así que pueden no ser exactos. Se
+analizan los primeros 200.000 paquetes. No se admiten archivos comprimidos ni se comprueban las sumas de
+verificación. Los umbrales de los indicios son orientativos.
 
 ## Diagnóstico del adaptador
 
