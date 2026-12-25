@@ -69,6 +69,14 @@ def drive(
     asyncio.run(main())
 
 
+async def notified(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+    """Espera el primer aviso: en una máquina lenta tarda más que una pausa."""
+    for _attempt in range(100):
+        if app._notifications:
+            return
+        await pilot.pause(0.05)
+
+
 def text(app: BeaconWardenApp, selector: str) -> str:
     return str(app.screen.query_one(selector, Static).render())
 
@@ -203,6 +211,7 @@ def test_laboratory_reports_storage_failure(home: Path, repository: Repository) 
         repository.close()
         app.screen.query_one("#run", Button).press()
         await pilot.pause()
+        await notified(app, pilot)
         assert [n.severity for n in app._notifications] == ["error"]
 
     drive(home, repository, check, (120, 40))
@@ -511,6 +520,7 @@ def test_intelligence_without_history_or_database(home: Path, repository: Reposi
         repository.close()
         app.push_screen(IntelligenceScreen())
         await pilot.pause()
+        await notified(app, pilot)
         assert [n.severity for n in app._notifications] == ["error"]
 
     drive(home, repository, check, (80, 24))
@@ -598,6 +608,7 @@ def test_anomalies_inventory_and_watch(
         for _reading in range(2):
             app.screen.action_scan(True)  # type: ignore[attr-defined]
             await settle()
+        await notified(app, pilot)
         assert [n.title for n in app._notifications] == ["Indicios nuevos: 1"]
         assert "Confianza alta" in text(app, "#alerts") and "vigilando" in text(app, "#scan-status")
         await pilot.press("o")
@@ -671,6 +682,7 @@ def test_passwords_are_never_stored_logged_or_shown(
         app.screen.query_one("#length", Input).value = "5"
         app.screen.query_one("#make-password", Button).press()
         await pilot.pause()
+        await notified(app, pilot)
         assert text(app, "#generated") == first and len(app._notifications) == 1
         app.screen.query_one("#make-phrase", Button).press()
         await pilot.pause()
