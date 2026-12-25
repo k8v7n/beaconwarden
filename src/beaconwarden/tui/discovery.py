@@ -6,10 +6,9 @@ from typing import TYPE_CHECKING, cast
 from rich.text import Text
 from textual import on, work
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import VerticalScroll
 from textual.content import Content
-from textual.screen import ModalScreen
-from textual.widgets import Button, DataTable, Footer, Input, Static, TabbedContent, TabPane
+from textual.widgets import DataTable, Footer, Input, Static, TabbedContent, TabPane
 from textual.worker import get_current_worker
 
 from beaconwarden.domain.networks import Network, Scan, changes, filter_networks, parse
@@ -17,6 +16,7 @@ from beaconwarden.errors import BeaconWardenError, StorageError
 from beaconwarden.export import networks_csv
 from beaconwarden.i18n import _
 from beaconwarden.sources.oui import vendor
+from beaconwarden.tui.history import HistoryScreen, notify_error
 from beaconwarden.tui.screens import ModuleScreen
 
 if TYPE_CHECKING:
@@ -89,7 +89,7 @@ class DiscoveryScreen(ModuleScreen):
             if not worker.is_cancelled:
                 self.app.call_from_thread(self._failed, error)
             return
-        networks = _networks(scan)
+        networks = read_networks(scan)
         if not worker.is_cancelled:
             self.app.call_from_thread(self._received, scan, networks)
 
@@ -202,7 +202,7 @@ class DiscoveryScreen(ModuleScreen):
         try:
             cast("BeaconWardenApp", self.app).repository.save_scan(self._scan)
         except StorageError as error:
-            _notify_error(self, error)
+            notify_error(self, error)
             return
         self.notify(_("Análisis guardado en este equipo."))
 
@@ -214,7 +214,7 @@ class DiscoveryScreen(ModuleScreen):
         try:
             path = networks_csv(self._visible, folder, self._scan.simulated)
         except StorageError as error:
-            _notify_error(self, error)
+            notify_error(self, error)
             return
         self.notify(
             _("{path}\nContiene nombres y BSSID: revísalo antes de compartirlo.").format(path=path),
@@ -224,106 +224,41 @@ class DiscoveryScreen(ModuleScreen):
 
     def action_history(self) -> None:
         self._set_observing(False)
-        self.app.push_screen(HistoryScreen(), self._open_stored)
+        repository = cast("BeaconWardenApp", self.app).repository
+
+        def rows() -> list[tuple[int, tuple[str, ...]]]:
+            return [
+                (
+                    scan.id,
+                    (
+                        scan.at.astimezone().strftime("%d/%m/%Y %H:%M:%S"),
+                        _("SIMULADO") if scan.simulated else _("real"),
+                        str(scan.networks),
+                        scan.adapter,
+                    ),
+                )
+                for scan in repository.scans()
+            ]
+
+        self.app.push_screen(
+            HistoryScreen(
+                _("HISTORIAL"),
+                (_("Fecha"), _("Origen"), _("Redes"), _("Adaptador")),
+                rows,
+                repository.load_scan,
+                repository.delete_scan,
+            ),
+            self._open_stored,
+        )
 
     def _open_stored(self, scan: Scan | None) -> None:
         if scan:
-            self._show_scan(scan, _networks(scan), stored=True)
+            self._show_scan(scan, read_networks(scan), stored=True)
         elif self._scan and not self._busy:
             self._status(self._summary())
 
 
-class HistoryScreen(ModalScreen[Scan | None]):
-    """Lista de análisis guardados. Devuelve el que se abre."""
-
-    BINDINGS = [
-        ("escape", "dismiss(None)", _("Volver")),
-        ("b", "delete", _("Borrar")),
-    ]
-
-    def compose(self) -> ComposeResult:
-        with Vertical(classes="dialog") as dialog:
-            dialog.border_title = _("HISTORIAL")
-            yield DataTable(id="scans", cursor_type="row")
-            yield Static(_("Intro: abrir · b: borrar · Esc: volver"), classes="hint")
-
-    def on_mount(self) -> None:
-        self.query_one(DataTable).add_columns(_("Fecha"), _("Origen"), _("Redes"), _("Adaptador"))
-        self._reload()
-
-    def _reload(self) -> None:
-        table = self.query_one(DataTable)
-        table.clear()
-        try:
-            scans = cast("BeaconWardenApp", self.app).repository.scans()
-        except StorageError as error:
-            _notify_error(self, error)
-            return
-        for scan in scans:
-            table.add_row(
-                scan.at.astimezone().strftime("%d/%m/%Y %H:%M:%S"),
-                _("SIMULADO") if scan.simulated else _("real"),
-                str(scan.networks),
-                Text(scan.adapter),
-                key=str(scan.id),
-            )
-
-    @on(DataTable.RowSelected)
-    def _open(self, event: DataTable.RowSelected) -> None:
-        try:
-            scan = cast("BeaconWardenApp", self.app).repository.load_scan(
-                int(event.row_key.value or 0)
-            )
-        except StorageError as error:
-            _notify_error(self, error)
-            return
-        self.dismiss(scan)
-
-    def action_delete(self) -> None:
-        table = self.query_one(DataTable)
-        if not table.row_count:
-            return
-        scan_id = int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value or 0)
-        date = str(table.get_row_at(table.cursor_row)[0])
-
-        def delete(confirmed: bool | None) -> None:
-            if not confirmed:
-                return
-            try:
-                cast("BeaconWardenApp", self.app).repository.delete_scan(scan_id)
-            except StorageError as error:
-                _notify_error(self, error)
-            self._reload()
-
-        self.app.push_screen(
-            ConfirmScreen(_("¿Borrar el análisis del {d}?").format(d=date)), delete
-        )
-
-
-class ConfirmScreen(ModalScreen[bool]):
-    BINDINGS = [("escape", "dismiss(False)", _("Cancelar"))]
-
-    def __init__(self, question: str) -> None:
-        super().__init__()
-        self._question = question
-
-    def compose(self) -> ComposeResult:
-        with Vertical(classes="dialog small"):
-            yield Static(f"{self._question}\n{_('No se puede deshacer.')}", markup=False)
-            with Horizontal(classes="buttons"):
-                yield Button(_("Cancelar"), id="no")
-                yield Button(_("Borrar"), variant="error", id="yes")
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(event.button.id == "yes")
-
-
-def _notify_error(screen: ModuleScreen | HistoryScreen, error: StorageError) -> None:
-    logger.error(str(error), exc_info=error)
-    screen.notify(str(error), title="Error", severity="error", markup=False)
-
-
-def _networks(scan: Scan) -> list[Network]:
+def read_networks(scan: Scan) -> list[Network]:
     return [parse(o, vendor(o.bssid)) for o in scan.observations]
 
 

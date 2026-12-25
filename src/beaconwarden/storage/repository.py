@@ -1,10 +1,12 @@
 """Repositorio SQLite: abre la base, la migra y responde a las consultas de la aplicación."""
 
 import sqlite3
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from beaconwarden.domain.audit import Audit, Result
 from beaconwarden.domain.models import Observation
 from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import StorageError
@@ -75,43 +77,133 @@ class Repository:
         """Guarda un análisis completo o, si algo falla, nada."""
         try:
             with self._db:
-                scan_id = self._db.execute(
-                    "INSERT INTO scans (source, adapter, simulated, started_at)"
+                self._insert_scan(scan, None)
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede guardar el análisis.")) from error
+
+    def _insert_scan(self, scan: Scan, audit_id: int | None) -> int | None:
+        scan_id = self._db.execute(
+            "INSERT INTO scans (audit_id, source, adapter, simulated, started_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (
+                audit_id,
+                scan.source,
+                scan.adapter,
+                int(scan.simulated),
+                scan.at.astimezone(UTC).isoformat(),
+            ),
+        ).lastrowid
+        self._db.executemany(
+            "INSERT INTO observations"
+            " (scan_id, bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                (
+                    scan_id,
+                    o.bssid,
+                    o.ssid,
+                    o.frequency_mhz,
+                    o.rssi_dbm,
+                    o.capabilities,
+                    o.ies,
+                )
+                for o in scan.observations
+            ),
+        )
+        return scan_id
+
+    def save_audit(self, audit: Audit, results: Iterable[Result]) -> None:
+        """Guarda las redes auditadas y los hallazgos; el resto de redes visibles se descarta."""
+        results = tuple(results)
+        kept = {r.network.bssid for r in results}
+        scan = replace(
+            audit.scan, observations=tuple(o for o in audit.scan.observations if o.bssid in kept)
+        )
+        now = datetime.now(UTC).isoformat()
+        try:
+            with self._db:
+                audit_id = self._db.execute(
+                    "INSERT INTO audits (name, scope, authorized_at, created_at)"
                     " VALUES (?, ?, ?, ?)",
-                    (
-                        scan.source,
-                        scan.adapter,
-                        int(scan.simulated),
-                        scan.at.astimezone(UTC).isoformat(),
-                    ),
+                    (audit.name, audit.scope, now, now),
                 ).lastrowid
                 self._db.executemany(
-                    "INSERT INTO observations"
-                    " (scan_id, bssid, ssid, frequency_mhz, rssi_dbm, capabilities, ies)"
+                    "INSERT INTO authorized_aps (audit_id, bssid, ssid) VALUES (?, ?, ?)",
+                    (
+                        (audit_id, r.network.bssid, r.network.observation.ssid)
+                        for r in results
+                        if r.network.bssid in audit.authorized
+                    ),
+                )
+                scan_id = self._insert_scan(scan, audit_id)
+                self._db.executemany(
+                    "INSERT INTO findings"
+                    " (scan_id, bssid, rule_id, severity, certainty, evidence, recommendation)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         (
                             scan_id,
-                            o.bssid,
-                            o.ssid,
-                            o.frequency_mhz,
-                            o.rssi_dbm,
-                            o.capabilities,
-                            o.ies,
+                            f.bssid,
+                            f.rule.id,
+                            f.rule.severity,
+                            f.rule.certainty,
+                            f.evidence,
+                            f.rule.recommendation,
                         )
-                        for o in scan.observations
+                        for r in results
+                        for f in r.findings
                     ),
                 )
         except sqlite3.Error as error:
-            raise StorageError(_("No se puede guardar el análisis.")) from error
+            raise StorageError(_("No se puede guardar la auditoría.")) from error
+
+    def audits(self) -> list[tuple[int, str, datetime, bool, int]]:
+        """Identificador, nombre, fecha, si es simulada y número de redes autorizadas."""
+        try:
+            rows = self._db.execute(
+                "SELECT audits.id, name, started_at, simulated,"
+                " (SELECT count(*) FROM authorized_aps WHERE audit_id = audits.id)"
+                " FROM audits JOIN scans ON scans.audit_id = audits.id"
+                " ORDER BY audits.id DESC"
+            ).fetchall()
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede leer el historial.")) from error
+        return [
+            (id_, name, datetime.fromisoformat(at), bool(simulated), networks)
+            for id_, name, at, simulated, networks in rows
+        ]
+
+    def load_audit(self, audit_id: int) -> Audit:
+        try:
+            row = self._db.execute(
+                "SELECT name, scope, scans.id FROM audits"
+                " JOIN scans ON scans.audit_id = audits.id WHERE audits.id = ?",
+                (audit_id,),
+            ).fetchone()
+            authorized = self._db.execute(
+                "SELECT bssid FROM authorized_aps WHERE audit_id = ?", (audit_id,)
+            ).fetchall()
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede leer el historial.")) from error
+        if row is None:
+            raise StorageError(_("Esa auditoría ya no existe."))
+        name, scope, scan_id = row
+        return Audit(name, scope, self.load_scan(scan_id), frozenset(b for (b,) in authorized))
+
+    def delete_audit(self, audit_id: int) -> None:
+        try:
+            with self._db:
+                self._db.execute("DELETE FROM audits WHERE id = ?", (audit_id,))
+        except sqlite3.Error as error:
+            raise StorageError(_("No se puede borrar la auditoría.")) from error
 
     def scans(self) -> list[StoredScan]:
-        """Análisis guardados, del más reciente al más antiguo."""
+        """Análisis guardados fuera de una auditoría, del más reciente al más antiguo."""
         try:
             rows = self._db.execute(
                 "SELECT id, started_at, adapter, simulated,"
                 " (SELECT count(*) FROM observations WHERE scan_id = scans.id)"
-                " FROM scans ORDER BY started_at DESC, id DESC"
+                " FROM scans WHERE audit_id IS NULL ORDER BY started_at DESC, id DESC"
             ).fetchall()
         except sqlite3.Error as error:
             raise StorageError(_("No se puede leer el historial.")) from error

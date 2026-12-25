@@ -10,33 +10,23 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.content import Content
 from textual.widgets import Button, DataTable, Footer, OptionList, Static
 
-from beaconwarden.domain.models import ssid_text
+from beaconwarden.domain.audit import Audit
+from beaconwarden.domain.models import CERTAINTY, SEVERITY, ssid_text
 from beaconwarden.domain.networks import Scan
 from beaconwarden.errors import StorageError
 from beaconwarden.i18n import _
 from beaconwarden.sources.lab import LabAp
 from beaconwarden.sources.scenarios import SCENARIOS, Expected, Scenario
+from beaconwarden.tui.audit import ResultsScreen
 from beaconwarden.tui.screens import ModuleScreen
 
 if TYPE_CHECKING:
     from beaconwarden.tui.app import BeaconWardenApp
 
-SEVERITY = {
-    "info": _("Informativo"),
-    "low": _("Bajo"),
-    "medium": _("Medio"),
-    "high": _("Alto"),
-    "critical": _("Crítico"),
-}
-CERTAINTY = {
-    "confirmed": _("vulnerabilidad confirmada"),
-    "weak": _("configuración débil"),
-    "suspicious": _("indicador sospechoso"),
-    "insufficient": _("información insuficiente"),
-}
-
 
 class LaboratoryScreen(ModuleScreen):
+    BINDINGS = [("a", "audit", _("Auditar escenario"))]
+
     def compose(self) -> ComposeResult:
         with Horizontal(classes="split"):
             menu = OptionList(*(scenario.name for scenario in SCENARIOS), id="scenarios")
@@ -80,6 +70,23 @@ class LaboratoryScreen(ModuleScreen):
         for number, aps in enumerate(scenario.rounds, start=1):
             for ap in aps:
                 table.add_row(*map(Text, _cells(number, ap)))
+
+    def action_audit(self) -> None:
+        """Audita la última ronda. No se guarda: es un ejercicio."""
+        aps = self._scenario.rounds[-1]
+        audit = Audit(
+            _("Laboratorio: {name}").format(name=self._scenario.name),
+            _("Redes ficticias"),
+            Scan(
+                "lab",
+                _("Laboratorio (ficticio)"),
+                True,
+                datetime.now(UTC),
+                tuple(ap.observe() for ap in aps),
+            ),
+            frozenset(ap.bssid for ap in aps),
+        )
+        self.app.push_screen(ResultsScreen(audit))
 
     def on_button_pressed(self) -> None:
         repository = cast("BeaconWardenApp", self.app).repository

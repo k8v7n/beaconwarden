@@ -56,10 +56,23 @@ Switch.-on > .switch--slider { color: $success; }
 .-short #more { height: 45%; }
 #more TabPane { padding: 0 1; }
 
-HistoryScreen, ConfirmScreen { align: center middle; }
+HistoryScreen, ConfirmScreen, AuthorizationScreen { align: center middle; }
 .dialog { width: 90%; max-width: 90; height: 70%; border: round $primary; padding: 0 1; background: $surface; }
 .dialog.small { max-width: 60; height: auto; padding: 1 2; }
 .dialog DataTable { height: 1fr; }
 .hint { color: $text-muted; }
 .buttons { height: 3; margin-top: 1; }
 .buttons Button { margin-right: 2; }
+
+#audit-status { padding: 0 1; color: $primary; }
+AuditScreen .hint, ResultsScreen .hint { padding: 0 1; }
+#candidates { height: 1fr; margin-top: 1; background: $background; }
+#results { width: 42; height: 1fr; background: $background; border: round $secondary; }
+#result-box { width: 1fr; height: 1fr; border: round $secondary; padding: 0 1; }
+#results:focus, #result-box:focus { border: round $primary; }
+.-narrow #results { width: 100%; height: 35%; }
+.-narrow #result-box { width: 100%; }
+AuthorizationScreen .dialog { max-width: 70; max-height: 100%; }
+.consent { height: 3; }
+.consent Label { padding: 0 1; }
+#form-error { color: $text-error; height: auto; }

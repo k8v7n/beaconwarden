@@ -5,9 +5,11 @@ from pathlib import Path
 
 import pytest
 
+from beaconwarden.domain.audit import Audit, evaluate
 from beaconwarden.domain.models import Observation
-from beaconwarden.domain.networks import Scan
+from beaconwarden.domain.networks import Scan, parse
 from beaconwarden.errors import StorageError
+from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage import repository as module
 from beaconwarden.storage.repository import MIGRATIONS, Repository, Summary
 
@@ -108,3 +110,26 @@ def test_history_is_listed_and_deleted_for_real(home: Path) -> None:
         repo.load_scan(1)
     repo.close()
     assert b"NOMBRE-PRIVADO" not in (home / "a.db").read_bytes()
+
+
+def test_audit_keeps_only_its_networks_and_can_be_deleted(home: Path) -> None:
+    repo = Repository(home / "a.db")
+    seen = tuple(ap.observe() for i in (1, 2) for ap in SCENARIOS[i].rounds[-1])
+    networks = [parse(o) for o in seen]
+    scan = Scan("lab", "ficticio", True, datetime(2026, 1, 1, tzinfo=UTC), seen)
+    audit = Audit("Local", "Red propia", scan, frozenset({seen[0].bssid}))
+    results = evaluate(networks[:1], networks)
+    repo.save_audit(audit, results)
+
+    ((id_, name, _at, simulated, count),) = repo.audits()
+    assert (name, simulated, count) == ("Local", True, 1)
+    assert repo.load_audit(id_) == replace(audit, scan=replace(scan, observations=seen[:1]))
+    assert repo.scans() == []
+    assert repo.summary().alerts == {"critical": 1}
+
+    repo.delete_audit(id_)
+    assert repo.audits() == [] and repo.summary() == Summary()
+    with pytest.raises(StorageError):
+        repo.load_audit(id_)
+    repo.close()
+    assert b"LAB-" not in (home / "a.db").read_bytes()

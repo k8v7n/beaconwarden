@@ -16,7 +16,9 @@ from beaconwarden.sources.scenarios import SCENARIOS
 from beaconwarden.storage.repository import Repository
 from beaconwarden.tui.adapters import AdaptersScreen
 from beaconwarden.tui.app import BeaconWardenApp, Dashboard
-from beaconwarden.tui.discovery import ConfirmScreen, DiscoveryScreen, HistoryScreen
+from beaconwarden.tui.audit import AuditScreen, AuthorizationScreen, ResultsScreen
+from beaconwarden.tui.discovery import DiscoveryScreen
+from beaconwarden.tui.history import ConfirmScreen, HistoryScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.modules import MODULES
 from beaconwarden.tui.screens import SettingsScreen
@@ -271,3 +273,73 @@ def test_discovery_explains_errors_and_stops_observing(home: Path, repository: R
         assert "Actívalo." in text(app, "#scan-status") and not screen._observing
 
     drive(home, repository, check, (130, 40), scan=scan)
+
+
+def test_audit_needs_authorization_and_is_saved(home: Path, repository: Repository) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(AuditScreen())
+        await pilot.pause()
+        await settle(app, pilot)
+        await pilot.press("a")
+        await pilot.pause()
+        assert isinstance(app.screen, AuditScreen)  # Sin redes elegidas no se avanza.
+
+        # La más intensa es la imitación: se elige la segunda, que es la legítima.
+        await pilot.press("down", "space", "a")
+        await pilot.pause()
+        assert isinstance(app.screen, AuthorizationScreen)
+        app.screen.query_one("#audit-name", Input).value = "Oficina"
+        app.screen.query_one("#audit-scope", Input).value = "  "
+        app.screen.query_one("#start", Button).press()
+        await pilot.pause()
+        assert "alcance" in text(app, "#form-error")
+        app.screen.query_one("#audit-scope", Input).value = "Mi red"
+        app.screen.query_one("#start", Button).press()
+        await pilot.pause()
+        assert "autorización" in text(app, "#form-error") and not repository.audits()
+        app.screen.query_one("#authorized", Switch).value = True
+        app.screen.query_one("#start", Button).press()
+        await pilot.pause()
+
+        assert isinstance(app.screen, ResultsScreen)
+        results = app.screen.query_one("#results", DataTable)
+        assert results.row_count == 2
+        assert "100/100" in text(app, "#result")
+        await pilot.press("down")
+        await pilot.pause()
+        assert "Fuera del alcance" in text(app, "#result")
+        assert "indicador sospechoso" in text(app, "#result")
+
+        # Se guardan la red autorizada y la sospechosa, no la tercera que era visible.
+        audit = repository.load_audit(repository.audits()[0][0])
+        assert (audit.name, audit.scope) == ("Oficina", "Mi red")
+        assert len(audit.scan.observations) == 2 and len(audit.authorized) == 1
+
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("h")
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultsScreen)
+        assert app.screen.query_one("#results", DataTable).row_count == 2
+
+    drive(home, repository, check, (80, 24), scan=lambda active: lab_scan(4, 1))
+
+
+def test_every_laboratory_scenario_can_be_audited(home: Path, repository: Repository) -> None:
+    async def check(app: BeaconWardenApp, pilot: Pilot[Any]) -> None:
+        app.push_screen(LaboratoryScreen())
+        await pilot.pause()
+        for index, scenario in enumerate(SCENARIOS):
+            app.screen.query_one("#scenarios", OptionList).highlighted = index
+            await pilot.pause()
+            await pilot.press("a")
+            await pilot.pause()
+            assert app.screen.query_one("#results", DataTable).row_count == len(scenario.rounds[-1])
+            assert "SIMULADO" in text(app, "#audit-status")
+            await pilot.press("escape")
+            await pilot.pause()
+        assert repository.audits() == []
+
+    drive(home, repository, check, (130, 40))

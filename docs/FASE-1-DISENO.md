@@ -191,10 +191,11 @@ Cada hallazgo tiene dos ejes independientes:
 | WEP | Crítico | Vulnerabilidad confirmada: el protocolo está roto |
 | Red abierta sin OWE | Alto | Configuración débil |
 | WPA/TKIP | Alto | Configuración débil |
+| Modo mixto WPA/WPA2, o WPA2 que admite TKIP | Medio | Configuración débil (añadido en la fase 4.4) |
 | WPS anunciado | Medio | Configuración débil; no prueba que sea explotable |
 | WPA2 sin PMF | Medio | Configuración débil |
 | WPA2/WPA3 en transición | Bajo | Configuración débil |
-| Mismo SSID con otra seguridad o fabricante | Medio | Indicador sospechoso |
+| Mismo SSID con seguridad más débil | Medio | Indicador sospechoso; el fabricante se valorará en la fase 4.8 |
 | IE ausentes o dañados | Informativo | Información insuficiente |
 
 ### Cálculo

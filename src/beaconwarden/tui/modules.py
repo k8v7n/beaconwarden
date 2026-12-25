@@ -6,6 +6,7 @@ from textual.screen import Screen
 
 from beaconwarden.i18n import _
 from beaconwarden.tui.adapters import AdaptersScreen
+from beaconwarden.tui.audit import AuditScreen
 from beaconwarden.tui.discovery import DiscoveryScreen
 from beaconwarden.tui.laboratory import LaboratoryScreen
 from beaconwarden.tui.screens import AboutScreen, HelpScreen, SettingsScreen
@@ -21,7 +22,7 @@ class Module:
 MODULES = (
     Module("Wireless Discovery", _("Descubrimiento e inventario de redes"), DiscoveryScreen),
     Module("Network Intelligence", _("Comparación e historial de redes")),
-    Module("Security Audit", _("Auditoría de seguridad y puntuación")),
+    Module("Security Audit", _("Auditoría de seguridad y puntuación"), AuditScreen),
     Module("Password Security", _("Evaluación y generación de contraseñas")),
     Module("Radio Frequency Analysis", _("Ocupación de canales y cobertura")),
     Module("Network Anomaly Detection", _("Cambios y redes sospechosas")),

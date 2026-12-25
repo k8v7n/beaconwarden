@@ -5,8 +5,8 @@
 Suite de auditoría pasiva y análisis de seguridad Wi-Fi, creada por **Kevin Alfredo**.
 
 > **Estado: en desarrollo.** Funcionan el dashboard, la configuración, el laboratorio, el
-> diagnóstico del adaptador y el descubrimiento de redes. Todavía no evalúa su seguridad: el menú
-> marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
+> diagnóstico del adaptador, el descubrimiento de redes y la auditoría de seguridad. Todavía no
+> genera informes: el menú marca como «pendiente» lo que falta. El plan está en [docs/FASE-1-DISENO.md](docs/FASE-1-DISENO.md).
 
 ## Preparar el entorno de desarrollo (Windows 11)
 
@@ -54,6 +54,35 @@ nombre, BSSID, fabricante y seguridad.
   [registro público del IEEE](https://standards-oui.ieee.org/oui/oui.csv) y se renueva con
   `tools/update_oui.py`.
 - «Ya no aparece» significa que Windows no la ha visto en esa lectura, no que se haya apagado.
+
+## Security Audit
+
+El módulo 3 evalúa las redes que elijas. Márcalas con la barra espaciadora, pulsa `a`, escribe un
+nombre y el alcance, y confirma que son tuyas o que tienes autorización. La auditoría es pasiva: solo
+interpreta lo que cada red anuncia. Se guarda en este equipo y se abre o se borra con `h`.
+
+| Hallazgo | Gravedad | Certeza | Resta |
+|---|---|---|---|
+| Cifrado WEP | Crítico | Vulnerabilidad confirmada | 60 |
+| Red sin cifrado | Alto | Configuración débil | 35 |
+| WPA original con TKIP | Alto | Configuración débil | 35 |
+| Modo mixto WPA/WPA2 | Medio | Configuración débil | 15 |
+| Admite TKIP | Medio | Configuración débil | 15 |
+| WPS anunciado | Medio | Configuración débil | 15 |
+| Sin PMF | Medio | Configuración débil | 15 |
+| WPA3 en modo de transición | Bajo | Configuración débil | 5 |
+| Mismo nombre con seguridad más débil | Medio | Indicador sospechoso | 0 |
+| Datos incompletos | Informativo | Información insuficiente | 0 |
+
+La puntuación parte de 100. Un hallazgo crítico la limita a 25 y uno alto, a 60. Si se conoce menos
+del 50 % de los datos necesarios, no se puntúa. Los pesos son un criterio propio y orientativo: **no
+son un estándar ni una certificación**, y una nota de 100 solo indica que no hay debilidades en lo que
+la red anuncia. No evalúa, por ejemplo, la contraseña ni el firmware del router.
+
+De las redes no elegidas solo se guardan las que comparten nombre con una tuya y son más débiles.
+Al abrir una auditoría antigua se vuelve a evaluar con las reglas actuales.
+
+En el laboratorio, `a` audita el escenario elegido sin guardarlo.
 
 ## Diagnóstico del adaptador
 
